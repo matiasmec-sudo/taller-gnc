@@ -1212,6 +1212,13 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     serviciosPropios: [],
     // Renombres del taller sobre los renglones estándar: { oblea: 'Oblea' }.
     serviciosNombres: {},
+    // Renglones donde el taller confirmó que el precio de lista es el suyo.
+    serviciosFijos: {},
+    // Prendido: el asistente de WhatsApp toma los precios de acá. Apagado por
+    // defecto, porque hay talleres con los precios ya escritos en el CRM.
+    asistentePrecios: false,
+    // Recargo con tarjeta en %, '' = no ofrece ese plan ('0' = sin interés).
+    tarjeta3: '', tarjeta6: '',
     // Qué presta el taller. NO es una preferencia de la app: es lo que el
     // asistente de WhatsApp le va a contestar al cliente. Apagado = "no lo
     // hacemos"; prendido sin precio = "lo hacemos, se confirma en el taller".
@@ -2050,6 +2057,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     // no, el asistente puede pasarse días contestando con datos viejos (o sin
     // datos nuevos) hasta que al taller le toque cambiar algo.
     programarPushEstado();
+    programarPushPrecios();
     iniciarAvisoPendientesDiario();
     // En segundo plano: saber si hay técnicos vinculados (muestra u oculta
     // el botón "Enviar al técnico" del paso 1).
@@ -2632,6 +2640,82 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     } catch (e) { /* best-effort: si falla no se molesta al usuario */ }
   }
 
+  // --- Precios para el asistente de WhatsApp ---
+  // Estelita es el único lugar donde se cargan. Se publican sólo los que el
+  // taller escribió o confirmó: un precio de lista que nadie miró no puede
+  // terminar cotizado a un cliente.
+  const PRECIOS_FIRMA_KEY = 'gnc_precios_publicados_v1';
+  let preciosPushTimer = null;
+
+  function cuotaDe(precio, recargo, cuotas) {
+    if (!precio || recargo === '' || recargo == null || !(Number(recargo) >= 0)) return null;
+    return Math.round(precio * (1 + Number(recargo) / 100) / cuotas / 100) * 100;
+  }
+  function preciosParaAsistente() {
+    const t = tallerConfig;
+    if (!t.asistentePrecios) return { activo: false };
+    const conCuotas = precio => ({ precio, cuota3: cuotaDe(precio, t.tarjeta3, 3), cuota6: cuotaDe(precio, t.tarjeta6, 6) });
+    const sistemas = (t.equipoSistemas || []).filter(Boolean);
+    const equipos = [];
+    (t.equipoMedidas || []).filter(Boolean).forEach(medida => sistemas.forEach(sistema => {
+      const equipo = Number((t.equipoPrecios || {})[`${medida}||${sistema}`]) || 0;
+      if (equipo) equipos.push({ medida, sistema, ...conCuotas(equipo + (Number(t.presuInstalacion) || 0)) });
+    }));
+    return {
+      activo: true,
+      hace: { tramites: t.haceTramitesGnc !== false, instalaciones: t.haceInstalaciones !== false, mecanica: t.haceMecanica !== false },
+      servicios: serviciosPrecios().filter(s => s.nombre).map(s => ({
+        id: s.id, nombre: s.nombre, ...conCuotas(s.cargado && s.precio ? s.precio : null),
+      })),
+      sistemas, equipos,
+    };
+  }
+  function firmaPrecios(payload) {
+    return (localStorage.getItem(LICENSE_KEY) || '').trim().toUpperCase() + JSON.stringify(payload);
+  }
+  // La firma es lo último que publicó este equipo: así, un equipo con precios
+  // viejos que guarda otra cosa (el logo, un PEC) no pisa los nuevos.
+  function anotarPreciosPublicados(firma) {
+    try { localStorage.setItem(PRECIOS_FIRMA_KEY, firma); } catch (e) { /* sin espacio: se vuelve a publicar */ }
+  }
+  function preciosSinPublicar() {
+    const ultima = localStorage.getItem(PRECIOS_FIRMA_KEY);
+    if (!tallerConfig.asistentePrecios && !ultima) return false;
+    return ultima !== firmaPrecios(preciosParaAsistente());
+  }
+  function programarPushPrecios() {
+    if (preciosPushTimer) clearTimeout(preciosPushTimer);
+    preciosPushTimer = setTimeout(() => { publicarPrecios(); }, 1500);
+  }
+  async function publicarPrecios() {
+    const license = (localStorage.getItem(LICENSE_KEY) || '').trim();
+    if (!license || !preciosSinPublicar()) return;
+    const precios = preciosParaAsistente();
+    const firma = firmaPrecios(precios);
+    try {
+      const r = await fetch('/api/estado', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ license, precios }),
+      });
+      if (r.ok) anotarPreciosPublicados(firma);
+    } catch (e) { /* sin conexión: se reintenta al volver internet o al abrir */ }
+  }
+  window.addEventListener('online', () => { if (ready) programarPushPrecios(); });
+
+  function vistaPreciosAsistente() {
+    const p = preciosParaAsistente();
+    if (!p.activo) return '';
+    const linea = (nombre, x) => `<li>${escapeHtml(nombre)}: <b>${presuMoney(x.precio)}</b>${x.cuota3 ? ` · 3 cuotas de ${presuMoney(x.cuota3)}` : ''}${x.cuota6 ? ` · 6 cuotas de ${presuMoney(x.cuota6)}` : ''}</li>`;
+    const con = p.hace.tramites ? p.servicios.filter(s => s.precio) : [];
+    const sin = p.hace.tramites ? p.servicios.filter(s => !s.precio) : [];
+    const equipos = p.hace.instalaciones ? p.equipos : [];
+    return `<div class="lp-h2">Esto es lo que le dice a tus clientes</div>
+      ${con.length || equipos.length ? `<ul class="ficha-pasos">${con.map(s => linea(s.nombre, s)).join('')}${equipos.map(e => linea(`Instalación ${e.sistema}, ${e.medida}`, e)).join('')}</ul>` : '<p class="scan-sub">Todavía no confirmaste ningún precio.</p>'}
+      ${equipos.length ? `<div class="agent-hint">Las instalaciones ya suman tu mano de obra (${presuMoney(tallerConfig.presuInstalacion)}).</div>` : ''}
+      ${sin.length ? `<div class="agent-hint"><b>“El precio te lo confirma el taller”:</b> ${sin.map(s => escapeHtml(s.nombre)).join(', ')}.</div>` : ''}`;
+  }
+
   // --- Pedidos de turno desde WhatsApp (Nivel 2: los empuja el CRM al buzón) ---
   let pedidosWa = [];
   async function fetchPedidosWa() {
@@ -2673,6 +2757,9 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       tallerConfig.actualizadoEn = new Date().toISOString();
       programarSync('config guardada');
     }
+    // bumpTs false = la config vino de otro equipo, que ya publicó sus precios.
+    if (bumpTs === false) anotarPreciosPublicados(firmaPrecios(preciosParaAsistente()));
+    else programarPushPrecios();
     try { await window.storage.set(TALLER_CONFIG_KEY, JSON.stringify(tallerConfig), false); guardadoOk('la configuración del taller'); }
     catch (e) {
       // Igual que los clientes: si esto falla en silencio, el taller trabaja
@@ -3094,16 +3181,22 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     L.push(`Instalación de equipos de GNC: ${t.haceInstalaciones !== false ? 'SÍ' : 'NO'}`);
     L.push(`Trabajos de mecánica: ${t.haceMecanica !== false ? 'SÍ' : 'NO'}`);
 
-    if (t.haceTramitesGnc !== false) {
+    if (t.asistentePrecios) {
+      L.push('');
+      L.push('-- PRECIOS --');
+      L.push('El asistente los toma solo de Estelita. No hay que cargarlos a mano.');
+    }
+
+    if (t.haceTramitesGnc !== false && !t.asistentePrecios) {
       L.push('');
       L.push('-- PRECIOS DE SERVICIOS --');
       serviciosPrecios().forEach(s => {
         if (!s.nombre) return;
-        L.push(`${s.nombre}: ${s.precio ? money(s.precio) : '(sin precio publicado — se confirma en el taller)'}`);
+        L.push(`${s.nombre}: ${s.cargado && s.precio ? money(s.precio) : '(sin precio publicado — se confirma en el taller)'}`);
       });
     }
 
-    if (t.haceInstalaciones !== false) {
+    if (t.haceInstalaciones !== false && !t.asistentePrecios) {
       const sis = (t.equipoSistemas || []).filter(Boolean);
       const med = (t.equipoMedidas || []).filter(Boolean);
       const pr = t.equipoPrecios || {};
@@ -7962,7 +8055,6 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     const eqClave = (medida, sistema) => `${medida}||${sistema}`;
     const secEquipos = `
       <label class="serv-switch"><input type="checkbox" id="tc-hace-instalaciones" ${tallerConfig.haceInstalaciones !== false ? 'checked' : ''}> El taller realiza instalaciones de GNC</label>
-      <div class="agent-hint" style="margin-top:0;">El asistente de WhatsApp responde con estos precios. Un renglón sin precio se responde como “lo hacemos, el precio se confirma en el taller”. Si desactivás la sección, se responde que el taller no presta ese servicio.</div>
 
       <div class="lp-h" style="margin-top:16px;">2. Instalación de equipos</div>
       <div class="lp-h2">Los sistemas que trabajás</div>
@@ -7990,16 +8082,29 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
 
       <label style="margin-top:12px;">Mano de obra de instalación
         <input type="number" min="0" step="1000" id="tc-presu-instalacion" value="${escapeHtml(String(tallerConfig.presuInstalacion || 0))}" inputmode="numeric">
-        <span class="hint">Tu trabajo, aparte del equipo. Se suma sola cuando cargás un equipo completo en un presupuesto.</span>
+        <span class="hint">Tu trabajo, aparte del equipo. Se suma sola cuando cargás un equipo completo en un presupuesto, y también en el precio que pasa el asistente.</span>
       </label>`;
 
     // Precios finales: un renglón por servicio, sin sumas ni recetas. Es lo que
     // ve el cliente y lo que va a contestar el asistente de WhatsApp.
     const filasServicios = serviciosPrecios();
+    const asisOn = !!tallerConfig.asistentePrecios;
     const secServicios = `
-      <label class="serv-switch"><input type="checkbox" id="tc-hace-tramites" ${tallerConfig.haceTramitesGnc !== false ? 'checked' : ''}> El taller realiza trámites de GNC</label>
-      <div class="agent-hint" style="margin-top:0;">El asistente de WhatsApp responde con estos precios. Un renglón sin precio se responde como “lo hacemos, el precio se confirma en el taller”. Si desactivás la sección, se responde que el taller no presta ese servicio.</div>
+      <label class="serv-switch"><input type="checkbox" id="tc-asistente-precios" ${asisOn ? 'checked' : ''}> El asistente de WhatsApp usa estos precios</label>
+      <div class="agent-hint" style="margin-top:0;">${asisOn
+        ? 'Cambiás un precio acá, tocás <b>Guardar configuración</b> y el asistente lo usa en menos de un minuto. Sólo pasa los precios que escribiste vos o que confirmaste con <b>Es mi precio</b>; el resto lo contesta como “lo hacemos, el precio te lo confirma el taller”.'
+        : 'Apagado: estos precios son sólo para tus presupuestos y el asistente no los ve.'}</div>
+      ${asisOn ? `<div class="form-grid">
+        <label>Recargo con tarjeta en 3 cuotas (%)
+          <input type="number" min="0" step="0.5" id="tc-tarjeta3" value="${escapeHtml(String(tallerConfig.tarjeta3 ?? ''))}" placeholder="Vacío = no ofrece 3 cuotas" inputmode="decimal">
+        </label>
+        <label>Recargo con tarjeta en 6 cuotas (%)
+          <input type="number" min="0" step="0.5" id="tc-tarjeta6" value="${escapeHtml(String(tallerConfig.tarjeta6 ?? ''))}" placeholder="Vacío = no ofrece 6 cuotas" inputmode="decimal">
+        </label>
+      </div>` : ''}
+      <label class="serv-switch" style="margin-top:12px;"><input type="checkbox" id="tc-hace-tramites" ${tallerConfig.haceTramitesGnc !== false ? 'checked' : ''}> El taller realiza trámites de GNC</label>
       <div class="lp-h">1. Servicios frecuentes</div>
+      <div class="agent-hint" style="margin-top:0;">Precios finales, lo que paga el cliente. La prueba hidráulica va completa: con la válvula y la oblea incluidas.</div>
       <div class="serv-lista">
         ${filasServicios.map(f => `
           <div class="serv-fila">
@@ -8010,7 +8115,9 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
               ? `<button type="button" class="btn btn-trash btn-sm" data-serv-borrar="${f.id}" title="Quitar este servicio">${trashSvg()}</button>`
               : (f.cargado
                 ? `<button type="button" class="btn btn-ghost btn-sm" data-serv-reset="${f.id}" title="Volver al precio de lista">↺</button>`
-                : `<span class="serv-calc">${f.precio ? 'Precio de lista' : 'Sin precio publicado'}</span>`)}
+                : (asisOn && f.precio
+                  ? `<button type="button" class="btn btn-ghost btn-sm" data-serv-fijar="${f.id}" title="Confirmar que cobrás este precio">Es mi precio</button>`
+                  : `<span class="serv-calc">${f.precio ? 'Precio de lista' : 'Sin precio publicado'}</span>`))}
           </div>`).join('')}
       </div>
       <div class="form-actions" style="margin-top:10px;">
@@ -8028,7 +8135,8 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       <div class="form-actions" style="margin-top:8px;">
         <button type="button" class="btn btn-ghost btn-sm" data-precios-bajar="gnc">${btnIco('upload')}Descargar Excel</button>
         <label class="btn btn-ghost btn-sm" style="cursor:pointer;">${btnIco('download')}Subir Excel<input type="file" accept=".xlsx,.xls,.csv" data-precios-subir="gnc" style="display:none;"></label>
-      </div>`;
+      </div>
+      <div id="tc-asistente-vista" style="margin-top:18px;">${vistaPreciosAsistente()}</div>`;
 
     const secFicha = `
       <div class="agent-hint" style="margin-top:0;">Tu asistente de WhatsApp lo configuramos nosotros a mano, para que lo que le conteste a tus clientes esté bien escrito. Pero no hace falta que tipees de nuevo lo que ya cargaste: acá sale todo junto, listo para revisar y mandar.</div>
@@ -8043,7 +8151,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         <button type="button" class="btn btn-ghost btn-sm" id="btn-ficha-copiar">Copiar</button>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-ficha-rehacer">Rehacer con mis datos actuales</button>
       </div>
-      <div class="agent-hint" style="margin-top:6px;">Cuando cambies precios, volvé acá, tocá <b>Rehacer</b> y mandala de nuevo. Así el asistente nunca queda con precios viejos.</div>`;
+      <div class="agent-hint" style="margin-top:6px;">${tallerConfig.asistentePrecios ? 'Los precios no hace falta mandarlos: el asistente los toma solo de <b>Lista de precios GNC</b>.' : 'Cuando cambies precios, volvé acá, tocá <b>Rehacer</b> y mandala de nuevo. Así el asistente nunca queda con precios viejos.'}</div>`;
 
     const secListas = `
       <label class="serv-switch"><input type="checkbox" id="tc-hace-mecanica" ${tallerConfig.haceMecanica !== false ? 'checked' : ''}> El taller realiza trabajos de mecánica</label>
@@ -8176,6 +8284,9 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       tallerConfig.equipoMedidas = medNuevas;
     }
     setNum('tc-presu-instalacion', 'presuInstalacion');
+    if (el('tc-asistente-precios')) tallerConfig.asistentePrecios = !!el('tc-asistente-precios').checked;
+    setStr('tc-tarjeta3', 'tarjeta3');
+    setStr('tc-tarjeta6', 'tarjeta6');
     // Qué presta el taller: define qué contesta el asistente.
     [['tc-hace-tramites', 'haceTramitesGnc'], ['tc-hace-instalaciones', 'haceInstalaciones'],
      ['tc-hace-mecanica', 'haceMecanica']].forEach(([id, campo]) => {
@@ -8188,6 +8299,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     if (root.querySelector('[data-serv-precio]')) {
       tallerConfig.serviciosFinales = tallerConfig.serviciosFinales || {};
       tallerConfig.serviciosNombres = tallerConfig.serviciosNombres || {};
+      tallerConfig.serviciosFijos = { ...(tallerConfig.serviciosFijos || {}) };
       const propios = [];
       root.querySelectorAll('[data-serv-precio]').forEach(inp => {
         const id = inp.getAttribute('data-serv-precio');
@@ -8209,10 +8321,11 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
           // sin que nadie lo pida.
           const def = SERVICIOS_ESTANDAR.find(d => d.id === id);
           const calculado = def ? precioCalculadoServicio(def) : null;
-          if (valor != null && valor > 0 && valor !== calculado) {
+          if (valor != null && valor > 0 && (valor !== calculado || tallerConfig.serviciosFijos[id])) {
             tallerConfig.serviciosFinales[id] = valor;
           } else {
             delete tallerConfig.serviciosFinales[id];
+            delete tallerConfig.serviciosFijos[id];
           }
         }
       });
@@ -12218,9 +12331,29 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
         const id = btn.getAttribute('data-serv-reset');
         syncTallerConfigFromDOM();
         if (tallerConfig.serviciosFinales) delete tallerConfig.serviciosFinales[id];
+        if (tallerConfig.serviciosFijos) delete tallerConfig.serviciosFijos[id];
         render();
       });
     });
+    root.querySelectorAll('[data-serv-fijar]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-serv-fijar');
+        syncTallerConfigFromDOM();
+        const fila = serviciosPrecios().find(s => s.id === id);
+        if (!fila || !fila.precio) return;
+        tallerConfig.serviciosFinales = { ...(tallerConfig.serviciosFinales || {}), [id]: fila.precio };
+        tallerConfig.serviciosFijos = { ...(tallerConfig.serviciosFijos || {}), [id]: true };
+        render();
+      });
+    });
+    const swAsistente = root.querySelector('#tc-asistente-precios');
+    if (swAsistente) swAsistente.addEventListener('change', () => { syncTallerConfigFromDOM(); render(); });
+    const vistaAsistente = root.querySelector('#tc-asistente-vista');
+    if (vistaAsistente) {
+      root.querySelectorAll('[data-serv-precio], [data-serv-nombre], [data-eqp], #tc-presu-instalacion, #tc-tarjeta3, #tc-tarjeta6, #tc-hace-tramites, #tc-hace-instalaciones').forEach(inp => {
+        inp.addEventListener('change', () => { syncTallerConfigFromDOM(); vistaAsistente.innerHTML = vistaPreciosAsistente(); });
+      });
+    }
 
     const btnRegistro = root.querySelector('#btn-registro');
     if (btnRegistro) btnRegistro.addEventListener('click', () => {
