@@ -4262,6 +4262,28 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     return mpEstado;
   }
 
+  // Botón "Conectar con Mercado Pago": el dueño acepta en el sitio de Mercado
+  // Pago, en otra ventana, y acá se pregunta hasta que figure conectado.
+  let mpEsperaHasta = 0;
+  let mpEsperaTimer = null;
+  function mpEsperarConexion() {
+    mpEsperaHasta = Date.now() + 15 * 60000;
+    clearTimeout(mpEsperaTimer);
+    const mirar = async () => {
+      const r = document.visibilityState === 'visible' ? await factApi('/api/mp/estado').catch(() => null) : null;
+      if (r && r.conectado) {
+        mpEsperaHasta = 0;
+        mpEstado = r;
+        mpError = null;
+        if (tallerConfigSeccion === 'cobros') { syncTallerConfigFromDOM(); render(); }
+        return;
+      }
+      if (Date.now() < mpEsperaHasta) mpEsperaTimer = setTimeout(mirar, 3000);
+      else mpEsperaHasta = 0;
+    };
+    mpEsperaTimer = setTimeout(mirar, 3000);
+  }
+
   const mpListoParaCobrar = () => !!(mpEstado && mpEstado.conectado && mpEstado.qr && mpEstado.qr.codigo);
 
   // Dibuja el QR del mostrador dentro de `caja`. El contenido no es secreto:
@@ -8162,14 +8184,40 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
             <button type="button" class="btn btn-primary btn-sm" id="btn-mp-qr">Armar el QR del mostrador</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-mp-desconectar">Desconectar</button>
           </div>`}`
+      : !mpEstado ? (mpError ? '<div class="form-actions"><button type="button" class="btn btn-ghost btn-sm" id="btn-mp-reintentar">Probar de nuevo</button></div>' : '')
       : `
+        ${mpEstado.conBoton ? `
+        ${mpEstado.vinculado ? '' : `
+        <div class="agent-hint">Mercado Pago pide la ubicación del taller para armar el QR.</div>
+        <div class="form-grid">
+          <label>CUIT del taller
+            <input type="text" id="mp-cuit" inputmode="numeric" value="${escapeHtml(t.cuit || '')}" placeholder="11 números">
+          </label>
+          <label>Calle y número
+            <input type="text" id="mp-calle" value="${escapeHtml((t.direccion || '').split(',')[0].trim())}" placeholder="Ej: San Martín 2500">
+          </label>
+          <label>Localidad y provincia
+            <input type="text" id="mp-localidad" value="${escapeHtml((t.direccion || '').split(',').slice(1).join(',').trim())}" placeholder="Ej: Caseros, Buenos Aires">
+          </label>
+        </div>`}
+        <div class="agent-hint">Se abre Mercado Pago: entrá con la cuenta donde querés recibir la plata y aceptá. Nosotros no vemos tu contraseña.</div>
+        <div class="form-actions">
+          ${mpEstado.conectarUrl
+            ? `<a class="btn btn-primary" id="btn-mp-ir" style="text-decoration:none;" href="${escapeHtml(mpEstado.conectarUrl)}" target="_blank" rel="noopener">Conectar con Mercado Pago</a>`
+            : '<button type="button" class="btn btn-primary" id="btn-mp-alta">Conectar con Mercado Pago</button>'}
+        </div>
+        <div class="agent-hint" id="mp-espera" ${mpEsperaHasta ? '' : 'hidden'}>Esperando que aceptes en Mercado Pago… Cuando termines, volvé a esta pantalla.</div>` : ''}
+        ${mpEstado.vinculado ? `
+        <details ${mpEstado.conBoton ? '' : 'open'} style="margin-top:12px;">
+        <summary class="formato-hint" style="display:list-item; cursor:pointer;">Conectar con un Access Token</summary>
         <label>Access Token de producción de Mercado Pago
           <input type="password" id="tc-mp-token" placeholder="APP_USR-..." autocomplete="off" spellcheck="false">
           <span class="formato-hint" style="display:block;">Sale de tu cuenta de Mercado Pago: <b>Tu negocio → Configuración → Gestión y administración → Credenciales de producción</b>. Se guarda en el servidor de Estelita, no en este aparato, y no se vuelve a mostrar.</span>
         </label>
         <div class="form-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-mp-conectar">Conectar Mercado Pago</button>
-        </div>`}`;
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-mp-conectar">Conectar con el token</button>
+        </div>
+        </details>` : ''}`}`;
 
     const secArca = `
       <div class="agent-hint" style="margin-top:0;">Con estos datos salen tus <b>facturas electrónicas</b>. Al guardar, tu código de licencia queda vinculado al taller. Para empezar a facturar hace falta además un trámite de 15 minutos en ARCA (certificado digital + punto de venta) — lo coordinamos por WhatsApp.</div>
@@ -11989,6 +12037,53 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
     const mpBotonOcupado = (b, texto) => { b.disabled = true; b.dataset.antes = b.textContent; b.textContent = texto; };
     const mpAvisar = (e) => customAlert(e.message || String(e), 'Mercado Pago');
 
+    const btnMpReintentar = root.querySelector('#btn-mp-reintentar');
+    if (btnMpReintentar) btnMpReintentar.addEventListener('click', () => mpCargarEstado(true).then(render));
+
+    const mpMostrarEspera = () => {
+      mpEsperarConexion();
+      const e = root.querySelector('#mp-espera');
+      if (e) e.hidden = false;
+    };
+    const btnMpIr = root.querySelector('#btn-mp-ir');
+    if (btnMpIr) btnMpIr.addEventListener('click', mpMostrarEspera);
+
+    // Taller que todavía no está en el facturador: primero se cargan sus datos.
+    const btnMpAlta = root.querySelector('#btn-mp-alta');
+    if (btnMpAlta) btnMpAlta.addEventListener('click', async () => {
+      const v = id => root.querySelector(id).value.trim();
+      const cuit = v('#mp-cuit').replace(/\D/g, '');
+      if (cuit.length !== 11) { customAlert('El CUIT tiene que tener 11 números.', 'Mercado Pago'); return; }
+      if (!/\d/.test(v('#mp-calle')) || !v('#mp-localidad')) { customAlert('Completá la calle con el número, y la localidad.', 'Mercado Pago'); return; }
+      mpBotonOcupado(btnMpAlta, 'Abriendo Mercado Pago…');
+      try {
+        factEstadoTaller = await factApi('/api/facturar/alta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cuit,
+            razon_social: tallerConfig.razonSocial || tallerNombre || 'Taller',
+            nombre_fantasia: tallerNombre || '',
+            domicilio: v('#mp-calle') + ', ' + v('#mp-localidad'),
+            // Se elige de verdad en Mi taller → ARCA, al activar la facturación.
+            condicion_iva: 'MONO',
+          }),
+        });
+        mpEstado = await factApi('/api/mp/estado');
+        syncTallerConfigFromDOM();
+        mpEsperarConexion();
+        render();
+        // Si el navegador no deja abrir otra ventana, se va en ésta.
+        const w = mpEstado.conectarUrl && window.open(mpEstado.conectarUrl, '_blank');
+        if (w) w.opener = null;
+        else if (mpEstado.conectarUrl) location.href = mpEstado.conectarUrl;
+      } catch (e) {
+        btnMpAlta.disabled = false;
+        btnMpAlta.textContent = 'Conectar con Mercado Pago';
+        mpAvisar(e);
+      }
+    });
+
     const btnMpConectar = root.querySelector('#btn-mp-conectar');
     if (btnMpConectar) btnMpConectar.addEventListener('click', async () => {
       const campo = root.querySelector('#tc-mp-token');
@@ -12007,7 +12102,7 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
         render();
       } catch (e) {
         btnMpConectar.disabled = false;
-        btnMpConectar.textContent = btnMpConectar.dataset.antes || 'Conectar Mercado Pago';
+        btnMpConectar.textContent = btnMpConectar.dataset.antes || 'Conectar con el token';
         mpAvisar(e);
       }
     });
