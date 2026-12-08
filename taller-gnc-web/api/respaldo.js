@@ -1,16 +1,30 @@
 // Respaldo cifrado en la nube (Vercel Blob, store PRIVADO).
 //
 // Importante para la privacidad: el contenido llega YA CIFRADO desde el
-// dispositivo del taller (AES-GCM con una clave que solo el taller conoce).
-// Este servidor solo guarda y devuelve paquetes cifrados — ni nosotros ni
-// Vercel podemos leer los datos. El store es privado: los archivos no son
+// dispositivo del taller (AES-GCM con una clave que elige el taller).
+// Este servidor solo guarda y devuelve paquetes cifrados. Si el taller dejó
+// marcada la recuperación por correo, su clave está guardada aparte y cifrada
+// (ver _recuperacion.js); si no, nadie más que el taller puede leer la copia. El store es privado: los archivos no son
 // accesibles por URL sin el token del servidor.
 import { put, list, del } from '@vercel/blob';
 import crypto from 'crypto';
 import { licenciaValida } from './_licencias.js';
+import { recuperacion } from './_recuperacion.js';
 import { chequearIntentos, registrarFallo, registrarAciertoSiHaceFalta, esperar } from './_ratelimit.js';
 
 const NOMBRE_VALIDO = /^[a-z0-9][a-z0-9-]{0,80}\.json$/i;
+
+// El JSON de un archivo del storage, o null si no existe.
+async function leerArchivo(ruta) {
+  const partes = (process.env.BLOB_READ_WRITE_TOKEN || '').split('_');
+  const r = await fetch(`https://${(partes[3] || '').toLowerCase()}.private.blob.vercel-storage.com/${ruta}?nc=${Date.now()}-${Math.random()}`, {
+    headers: { authorization: `Bearer ${process.env.BLOB_READ_WRITE_TOKEN}` },
+    cache: 'no-store',
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('el storage respondió ' + r.status);
+  return r.json();
+}
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -44,7 +58,18 @@ export default async function handler(req, res) {
   // normalizarlo acá las dejaría huérfanas (el taller vería su copia vacía).
   // Como la app guarda el código una sola vez y lo manda siempre igual, en la
   // práctica cada taller cae siempre en su carpeta.
-  const carpeta = 'respaldos/' + crypto.createHash('sha256').update('estelita:' + license).digest('hex');
+  const taller = crypto.createHash('sha256').update('estelita:' + license).digest('hex');
+  const carpeta = 'respaldos/' + taller;
+
+  if (/^recuperacion-/.test(accion || '')) {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      return res.status(200).json(await recuperacion(accion, req.body, { taller, leer: leerArchivo }));
+    } catch (e) {
+      if (!e.status) console.error('[recuperacion]', accion, e.message);
+      return res.status(e.status || 500).json({ error: e.status ? e.message : 'No se pudo completar. Probá de nuevo en un rato.' });
+    }
+  }
 
   try {
     if (accion === 'subir') {

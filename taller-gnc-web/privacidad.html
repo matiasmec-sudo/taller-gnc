@@ -43,15 +43,17 @@
     <p><b>Sí pasan por nuestros servidores:</b></p>
     <ul>
       <li><b>Código de licencia</b>: se envía para validar que la licencia esté activa y para identificar al taller en los servicios que se describen abajo.</li>
-      <li><b>Copia de seguridad</b>, si el taller la activa: se sube <b>cifrada en el dispositivo</b>, de manera que no podemos leer su contenido (punto 3).</li>
+      <li><b>Copia de seguridad</b>, si el taller la activa: se sube <b>cifrada en el dispositivo</b> con una clave que elige el taller (punto 3).</li>
       <li><b>Imágenes que el taller elige leer con inteligencia artificial</b>: se procesan y se descartan, no se almacenan (punto 3 bis).</li>
       <li><b>Índice de estado de trámites</b>, para el asistente de WhatsApp: patente, nombre del cliente, estado del trámite, si la oblea está lista y el próximo turno (punto 3 ter).</li>
     </ul>
 
     <h2>3. Copia de seguridad cifrada (opcional)</h2>
-    <p>El taller puede guardar una copia de seguridad de sus datos en la nube. Esa copia se cifra <b>en el dispositivo del taller</b> (cifrado AES-GCM) con una clave que elige y conoce únicamente el taller, antes de subirse a un almacenamiento privado.</p>
+    <p>El taller puede guardar una copia de seguridad de sus datos en la nube. Esa copia se cifra <b>en el dispositivo del taller</b> (cifrado AES-GCM) con una clave que elige el taller, antes de subirse a un almacenamiento privado.</p>
     <ul>
-      <li>Lo único que se sube y se guarda es el paquete cifrado: <b>no podemos leer su contenido</b>, ni recuperar la clave si el taller la olvida.</li>
+      <li><b>Recuperación de la clave por correo (opcional).</b> Al activar la copia, la aplicación ofrece guardar la clave para poder devolvérsela al taller si la olvida. La casilla viene marcada y el taller puede desmarcarla. Si la deja marcada, guardamos su correo y su clave; la clave se guarda <b>cifrada</b>, separada de la copia, y se usa únicamente para devolvérsela al taller cuando la pide desde la aplicación y confirma un número que le llega a ese correo. No la usamos para leer la copia.</li>
+      <li><b>Sin esa opción</b>, lo único que se guarda es el paquete cifrado: no podemos leer su contenido ni recuperar la clave si el taller la olvida.</li>
+      <li>El taller puede cambiar el correo o pedir que se borre su clave en cualquier momento, desde Copia de seguridad en la nube.</li>
       <li>El almacenamiento es privado: los archivos no son accesibles públicamente por internet.</li>
       <li>Cada copia nueva reemplaza a la anterior. El taller puede pedir la eliminación de su copia escribiendo a los contactos de esta política.</li>
     </ul>
