@@ -206,7 +206,7 @@
   <!-- 2 -->
   <section class="seccion">
     <h2><span class="num">2</span> La copia de seguridad se cifra antes de salir de tu equipo</h2>
-    <p class="sub">Si activás la copia en la nube, sube cerrada con llave. Y la llave la tenés vos.</p>
+    <p class="sub">Si activás la copia en la nube, sube cerrada con llave. Y la llave la elegís vos.</p>
 
     <div class="tarjeta">
       <p>
@@ -216,21 +216,21 @@
       <ul class="limpia" style="margin-top:14px;">
         <li>Se cifran con <b>AES-256-GCM</b>, el mismo estándar que usan los bancos y las
           aplicaciones de mensajería.</li>
-        <li>La llave se arma a partir de <b>una frase que elegís vos</b> y que no nos decís
-          nunca (con PBKDF2 y 150.000 vueltas, para que sea muy costoso probar frases a
+        <li>La llave se arma a partir de <b>una frase que elegís vos</b> (con PBKDF2 y 150.000 vueltas, para que sea muy costoso probar frases a
           fuerza bruta). <b>Elegí una frase larga</b>, de doce caracteres para arriba: cuanto
           más larga, más fuerte es el candado.</li>
-        <li>Lo único que viaja y lo único que queda guardado es <b>el paquete cerrado</b>. Ni
-          nosotros, ni el proveedor de la nube, ni nadie que se meta en ese servidor puede
-          abrirlo.</li>
+        <li>Lo único que viaja y lo único que queda guardado es <b>el paquete cerrado</b>: sin
+          tu frase, no se puede abrir.</li>
         <li>El espacio donde se guarda es <b>privado</b>: los archivos no tienen dirección
           pública en internet.</li>
       </ul>
       <div class="destacado" style="margin-top:16px;">
-        La otra cara de la moneda, y te la decimos de frente: <b>si perdés esa frase, nosotros
-        no te la podemos recuperar.</b> No la tenemos. Anotala en algún lugar seguro el día que
-        la elijas. Que no exista una puerta de atrás es justamente lo que hace que la copia sea
-        segura.
+        <b>¿Y si me olvido la frase?</b> Al activar la copia hay una casilla, que viene marcada,
+        para poder recuperarla con tu correo. Si la dejás marcada, guardamos tu frase cifrada y
+        separada de la copia, y la usamos solo para devolvértela: te llega un número a tu correo,
+        lo escribís en Estelita y la ves en pantalla.<br><br>
+        <b>Si la desmarcás, no la tenemos.</b> Nadie más que vos puede abrir la copia, pero si
+        perdés la frase no te la podemos recuperar. Elegís vos, y lo podés cambiar cuando quieras.
       </div>
     </div>
   </section>
@@ -269,7 +269,12 @@
             <tr>
               <td>Tu copia de seguridad</td>
               <td class="si">SÍ, cifrada</td>
-              <td>Para que la puedas recuperar. No la podemos leer.</td>
+              <td>Para que la puedas recuperar. Sin tu frase no se puede leer.</td>
+            </tr>
+            <tr>
+              <td>Tu correo y la frase de la copia</td>
+              <td class="si">Solo si dejás marcada la casilla</td>
+              <td>Para devolverte la frase si te la olvidás. Se guarda cifrada, aparte de la copia.</td>
             </tr>
             <tr>
               <td>Tu código de licencia</td>
@@ -417,9 +422,10 @@
     <div class="tarjeta">
       <div class="pregunta">
         <b>¿Ustedes pueden ver la ficha de mis clientes?</b>
-        <p>No. El documento, el domicilio, la firma y las fotos de la documentación están en tu
-        equipo, y la copia de seguridad la recibimos cerrada con una llave que solo tenés vos.
-        Lo único que podemos ver es la lista corta del asistente de WhatsApp que te explicamos
+        <p>No las miramos. El documento, el domicilio, la firma y las fotos de la documentación
+        están en tu equipo, y la copia de seguridad la recibimos cerrada con tu frase. Si elegiste
+        poder recuperarla con tu correo, guardamos esa frase cifrada solo para devolvértela; si no,
+        no la tenemos y no podríamos abrir la copia. Lo que sí vemos es la lista corta del asistente de WhatsApp que te explicamos
         en el punto 4: patente, nombre y estado del trámite. Nada más, y te lo decimos de
         frente en vez de escondértelo.</p>
       </div>
@@ -427,8 +433,8 @@
         <b>¿Le pueden vender mis datos a alguien?</b>
         <p>No. Está escrito en la Política de Privacidad y en los Términos, que son un contrato:
         esos datos se usan solo para que el asistente le conteste a tu cliente, y no se ceden a
-        terceros. Y del resto —la ficha completa— no podríamos aunque quisiéramos: sin tu frase,
-        la copia cifrada es un archivo de letras sin sentido.</p>
+        terceros. El resto —la ficha completa— está en tu equipo y en tu copia cifrada, que
+        tampoco se usa para otra cosa que devolvértela a vos.</p>
       </div>
       <div class="pregunta">
         <b>Si pierdo el celular o se me rompe, ¿pierdo todo?</b>
@@ -453,8 +459,7 @@
       <div class="pregunta">
         <b>¿Puedo usar Estelita en el celular y en la computadora del taller a la vez?</b>
         <p>Sí. Los dos equipos se emparejan a través de la misma nube cifrada, con tu código de
-        licencia y tu frase. El servidor sigue viendo únicamente paquetes cerrados: la
-        sincronización no le da acceso a nadie a tus datos.</p>
+        licencia y tu frase. Lo que viaja entre los dos son siempre paquetes cerrados.</p>
       </div>
       <div class="pregunta">
         <b>¿Qué pasa con la Ley de Protección de Datos?</b>
@@ -475,8 +480,8 @@
     <div class="tarjeta">
       <ul class="limpia">
         <li><b>Activá la copia de seguridad el primer día</b>, elegí una frase larga y
-          anotala en un lugar seguro que no sea el mismo celular. Es la única que no tiene
-          repuesto.</li>
+          anotala en un lugar seguro que no sea el mismo celular. Y dejá tu
+          correo, por si algún día te la olvidás.</li>
         <li><b>Poné bloqueo de pantalla</b> en el equipo donde usás Estelita. Es la puerta de
           entrada a la ficha de todos tus clientes, y la última defensa si el aparato se
           pierde.</li>
@@ -502,7 +507,7 @@
     <a href="mailto:estelitagnc@gmail.com">estelitagnc@gmail.com</a> ·
     <a href="privacidad.html">Política de Privacidad</a> ·
     <a href="terminos.html">Términos y Condiciones</a><br>
-    <span style="font-size:13px;">Última actualización: julio de 2026</span>
+    <span style="font-size:13px;">Última actualización: diciembre de 2026</span>
   </p>
 
 </main>
