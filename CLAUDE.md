@@ -9,10 +9,11 @@ códigos de licencia:
   si no existe la clave `gnc_license_code` en `localStorage`, se muestra una
   pantalla que pide un código antes de cargar el resto de la app. El código
   ingresado se guarda tal cual en `localStorage`.
-- **Cambiar código**: el link "Cambiar código de licencia" (junto al nombre
-  del taller, arriba de todo) borra `gnc_license_code` de `localStorage` y
-  vuelve a mostrar la pantalla de activación. Esto no borra clientes ni fotos
-  guardadas — esos datos viven bajo otras claves de `localStorage`.
+- **Cerrar sesión** (menú ☰ y Mi taller → Licencia del equipo): sube lo pendiente
+  a la nube, borra los datos de ese equipo y vuelve a la pantalla de activación.
+  Si no puede confirmar la copia, frena y avisa. `gnc_datos_de_v1` guarda de qué
+  código son los datos locales: al activar otro código, pregunta si es el mismo
+  taller antes de mezclar.
 - **Validación en el servidor** (`taller-gnc-web/api/read-docs.js`): el
   código guardado se manda en el campo `license` del body al llamar a
   `/api/read-docs`. El endpoint lo compara contra la variable de entorno
