@@ -6544,28 +6544,35 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
 
   // Panel de copia de seguridad cifrada en la nube.
   function respaldoPanel(entrando) {
+    // Se ve lo que se escribe: con la clave mal tipeada, la copia no se abre más.
+    const campoClave = `<label style="display:block; margin-top:10px;">Clave de la copia (elegila vos y anotala en papel)
+        <input type="text" id="respaldo-clave" placeholder="Una frase que puedas recordar" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </label>`;
     return `<div class="panel ${entrando ? 'panel-entrando' : ''}" id="respaldo-panel">
       ${panelVolver()}
       <h2 style="margin-top:0;">Copia de seguridad en la nube ${infoAyuda('ayuda-respaldo')}</h2>
-      ${ayudaBloque('ayuda-respaldo', 'La copia incluye los clientes, trámites, firmas, fotos de documentación, los presupuestos emitidos, la caja del mostrador y la configuración del taller (precios, PECs, numeración y logo). Antes de subirse se cifra EN TU EQUIPO con la clave que elijas: sin esa clave nadie puede leer la copia — ni siquiera nosotros. Anotá la clave en un lugar seguro: si la perdés, la copia no se puede recuperar. Para pasar los datos a un celular nuevo: instalá Estelita, activala con tu código de licencia y usá "Recuperar copia" con la misma clave.')}
+      ${ayudaBloque('ayuda-respaldo', 'La copia incluye los clientes, trámites, firmas, fotos de documentación, los presupuestos emitidos, la caja del mostrador y la configuración del taller (precios, PECs, numeración y logo). Antes de subirse se cifra EN TU EQUIPO con la clave que elijas: sin esa clave nadie puede leer la copia — ni siquiera nosotros. Anotá la clave en un lugar seguro: si la perdés, la copia no se puede recuperar. Para pasar los datos a otro celular o a la computadora: entrá a Estelita con tu código, escribí acá la misma clave y tocá "Activar copia automática". Se guarda sola al abrir la app, después de cada cambio y cada 5 minutos. Si se modificó el mismo cliente en dos aparatos, queda la versión más reciente, y un cliente eliminado en uno se elimina también en el otro.')}
       <div class="agent-hint" id="respaldo-ultima">${respaldoUltima === null ? 'Consultando si hay copias guardadas...' : (respaldoUltima ? 'Última copia guardada: ' + respaldoUltima : 'Todavía no hay ninguna copia en la nube.')}</div>
-      <label style="display:block; margin-top:10px;">Clave de la copia (elegila vos y anotala)
-        <input type="password" id="respaldo-clave" placeholder="Una frase que puedas recordar" autocomplete="off">
-      </label>
-      <div class="form-actions">
-        <button type="button" class="btn btn-primary" id="btn-respaldo-subir">Guardar copia ahora</button>
-        <button type="button" class="btn btn-agent" id="btn-respaldo-bajar">Recuperar copia</button>
-      </div>
-      <div id="respaldo-status"></div>
-      <h3>Sincronización automática ${infoAyuda('ayuda-sync')}</h3>
-      ${ayudaBloque('ayuda-sync', 'Mantiene emparejados tus dispositivos (celular y computadora) a través de la nube cifrada: se sincroniza al abrir la app, después de cada cambio y cada 5 minutos. Activala en cada dispositivo con el mismo código de licencia y la misma clave. Si se modificó el mismo cliente en dos aparatos, queda la versión más reciente. Los clientes eliminados en un equipo también se eliminan en el otro.')}
       <div class="agent-hint" id="sync-estado">${escapeHtml(textoEstadoSync())}</div>
-      <div class="form-actions" style="margin-top:6px;">
-        ${syncActiva()
-          ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-ahora">Sincronizar ahora</button>
-             <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-off">Desactivar</button>`
-          : `<button type="button" class="btn btn-primary btn-sm" id="btn-sync-on">Activar en este equipo</button>`}
-      </div>
+      ${syncActiva()
+        ? `<div class="form-actions" style="margin-top:6px;">
+             <button type="button" class="btn btn-primary btn-sm" id="btn-sync-ahora">Sincronizar ahora</button>
+             <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-off">Desactivar</button>
+           </div>`
+        : `${campoClave}
+           <div class="form-actions">
+             <button type="button" class="btn btn-primary" id="btn-sync-on">Activar copia automática</button>
+           </div>`}
+      <details style="margin-top:18px;">
+        <summary style="cursor:pointer; font-size:13px; color:var(--text-muted);">Otras opciones</summary>
+        <div class="agent-hint">Para hacer una copia a mano, o para reemplazar lo de este equipo por lo que hay en la nube.</div>
+        ${syncActiva() ? campoClave : ''}
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo-subir">Guardar copia ahora</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo-bajar">Recuperar copia</button>
+        </div>
+      </details>
+      <div id="respaldo-status"></div>
     </div>`;
   }
 
@@ -10782,10 +10789,10 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
   }
 
   function textoEstadoSync() {
-    if (!syncActiva()) return 'Sincronización automática: desactivada. Activala acá y en tus otros dispositivos (mismo código de licencia y misma clave) para que los datos se emparejen solos.';
+    if (!syncActiva()) return 'Copia automática: apagada. Activala en cada celular y computadora del taller, siempre con la misma clave.';
     if (sincronizando) return 'Sincronizando...';
     if (syncEstado) return syncEstado;
-    return syncUltima ? 'Sincronizado por última vez: ' + fmtFechaHora(syncUltima) : 'Sincronización activada.';
+    return syncUltima ? 'Copia automática activada. Última vez: ' + fmtFechaHora(syncUltima) : 'Copia automática activada.';
   }
   function actualizarEstadoSyncUI() {
     const el = root.querySelector('#sync-estado');
