@@ -11532,7 +11532,7 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-recuperar">${menuIco('chart')}Recuperar${paraRecuperarLista().ahora.length ? ` <span class="menu-badge-inline">${paraRecuperarLista().ahora.length}</span>` : ''}</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-estadisticas">${menuIco('chart')}Estadísticas</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-registro">${menuIco('clipboard')}Registro de trámites por PEC</button>
-                <a class="btn btn-ghost btn-sm" id="btn-crm" href="https://crm.estelita.net.ar/inbox" target="_blank" rel="noopener">${menuIco('chat')}Asistente de WhatsApp ↗</a>
+                <a class="btn btn-ghost btn-sm" id="btn-crm" href="https://crm.estelita.net.ar/alta#${encodeURIComponent((localStorage.getItem(LICENSE_KEY) || '').trim())}" target="_blank" rel="noopener">${menuIco('chat')}Asistente de WhatsApp ↗</a>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-avisos-atencion">${menuIco('chat')}Avisos de WhatsApp en este aparato</button>
                 <div class="menu-sep"></div>
                 <div class="menu-group-label">Datos</div>
