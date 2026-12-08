@@ -997,12 +997,6 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
 #gnc-app .presu-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid rgba(255,255,255,.18); padding-top: 10px; margin-top: 4px; gap: 12px; }
 #gnc-app .presu-total span { font-size: 13px; opacity: .8; }
 #gnc-app .presu-total b { font-size: 24px; }
-#gnc-app .presu-gana { background: rgba(126,224,168,.13); border: 1px solid rgba(126,224,168,.35); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
-#gnc-app .presu-gana-fila { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-#gnc-app .presu-gana-fila span { font-size: 12.5px; color: #7EE0A8; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
-#gnc-app .presu-gana-fila b { font-size: 20px; color: #7EE0A8; }
-#gnc-app .presu-gana-nota { font-size: 10.5px; opacity: .7; margin-top: 4px; line-height: 1.4; }
-#gnc-app .presu-gana-nota .rojo { color: #FF9C8A; font-weight: 700; }
 /* TRAMITES */
 #gnc-app .tramites-list { display: flex; flex-direction: column; gap: 8px; }
 #gnc-app .tramite-row {
@@ -1260,7 +1254,21 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
   }
 
   // Migra la config vieja (un solo PEC en campos planos) a la lista pecs.
-  function migrarPecsConfig(tc) {
+  // La lista de PECMAR (costos del PEC de Mar del Plata) es sólo para los
+  // talleres que ya la usaban. Los que arrancaron después cargan sus precios, y
+  // esos valen para el asistente Y para los presupuestos.
+  const CORTE_LISTA_PECMAR = '2026-12-08';
+  function definirListaPecmar(tc, susClientes) {
+    if (typeof tc.listaPecmar === 'boolean') return;
+    tc.listaPecmar = susClientes.length > 50
+      || susClientes.some(c => (c.tramites || []).some(x => x.creadoEn && x.creadoEn < CORTE_LISTA_PECMAR))
+      || presupuestos.some(p => p.fecha && p.fecha < CORTE_LISTA_PECMAR);
+    if (!tc.listaPecmar && tc.presuInstalacion === TALLER_CONFIG_DEFAULT.presuInstalacion) tc.presuInstalacion = 0;
+  }
+  function preciosPropios() { return tallerConfig.listaPecmar === false; }
+
+  function migrarPecsConfig(tc, susClientes) {
+    definirListaPecmar(tc, susClientes || clientes);
     if (!Array.isArray(tc.pecs)) tc.pecs = [];
     if (!tc.pecs.length && (tc.pecRazonSocial || tc.codigoPec || tc.pecTelefono || tc.pecIngeniero || tc.pecDireccion)) {
       tc.pecs.push({
@@ -2208,7 +2216,13 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       const res5 = await window.storage.get(CAJA_KEY, false);
       caja = cajaNormalizar(res5 ? JSON.parse(res5.value) : null);
     } catch (e) { caja = cajaNormalizar(null); }
+    const faltaDefinirLista = typeof tallerConfig.listaPecmar !== 'boolean';
     migrarPecsConfig(tallerConfig);
+    if (faltaDefinirLista) {
+      // Se guarda ya, sin tocar la fecha de la config: si se volviera a deducir
+      // después, los clientes importados harían pasar a un taller nuevo por viejo.
+      try { await window.storage.set(TALLER_CONFIG_KEY, JSON.stringify(tallerConfig), false); } catch (e) { /* se deduce de nuevo al abrir */ }
+    }
     if (migrateClientes()) await saveClientes(false);
     tomarSnapshotClientes();
     syncUltima = localStorage.getItem(SYNC_ULTIMA_KEY);
@@ -2819,16 +2833,22 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     if (!precio || recargo === '' || recargo == null || !(Number(recargo) >= 0)) return null;
     return Math.round(precio * (1 + Number(recargo) / 100) / cuotas / 100) * 100;
   }
+  /** El cuadro de instalaciones del taller: equipo, mano de obra y precio final. */
+  function equiposDelTaller() {
+    const t = tallerConfig, out = [];
+    const mo = Number(t.presuInstalacion) || 0;
+    (t.equipoMedidas || []).filter(Boolean).forEach(medida => (t.equipoSistemas || []).filter(Boolean).forEach(sistema => {
+      const equipo = Number((t.equipoPrecios || {})[`${medida}||${sistema}`]) || 0;
+      if (equipo) out.push({ medida, sistema, equipo, mo, precio: equipo + mo });
+    }));
+    return out;
+  }
   function preciosParaAsistente() {
     const t = tallerConfig;
     if (!t.asistentePrecios) return { activo: false };
     const conCuotas = precio => ({ precio, cuota3: cuotaDe(precio, t.tarjeta3, 3), cuota6: cuotaDe(precio, t.tarjeta6, 6) });
     const sistemas = (t.equipoSistemas || []).filter(Boolean);
-    const equipos = [];
-    (t.equipoMedidas || []).filter(Boolean).forEach(medida => sistemas.forEach(sistema => {
-      const equipo = Number((t.equipoPrecios || {})[`${medida}||${sistema}`]) || 0;
-      if (equipo) equipos.push({ medida, sistema, ...conCuotas(equipo + (Number(t.presuInstalacion) || 0)) });
-    }));
+    const equipos = equiposDelTaller().map(e => ({ medida: e.medida, sistema: e.sistema, ...conCuotas(e.precio) }));
     return {
       activo: true,
       hace: { tramites: t.haceTramitesGnc !== false, instalaciones: t.haceInstalaciones !== false, mecanica: t.haceMecanica !== false },
@@ -3078,8 +3098,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
   // Dos tipos: mecánica (lista ATAIA, por categoría de vehículo) y GNC
   // (servicios frecuentes, equipos e instalación, o reparación suelta).
   // Regla de negocio: los repuestos/componentes/trámites pasan a costo, así que
-  // la ganancia del taller es SIEMPRE la mano de obra. El descuento solo pega
-  // ahí. En mecánica el cliente ve el detalle con precios; en GNC, solo el total.
+  // el descuento solo pega en la mano de obra. En mecánica el cliente ve el detalle con precios; en GNC, solo el total.
 
   async function savePresupuestos() {
     try { await window.storage.set(PRESUPUESTOS_KEY, JSON.stringify(presupuestos), false); }
@@ -3097,6 +3116,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     if (!c) return 0;
     const propios = (tallerConfig.listaPrecios && tallerConfig.listaPrecios.items) || {};
     if (propios[c.nom] != null) return Number(propios[c.nom]) || 0;
+    if (preciosPropios()) return 0;
     const aj = Number((tallerConfig.listaPrecios || {}).ajusteGnc) || 0;
     return Math.round((c.p || 0) * (1 + aj / 100));
   }
@@ -3125,7 +3145,11 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
   // presuPrecioTrabajo buscan el precio propio del taller.
   let _presuCatalogo = null;
   function presuCatalogo() {
-    if (_presuCatalogo) return _presuCatalogo;
+    if (!_presuCatalogo) _presuCatalogo = armarPresuCatalogo();
+    // Los equipos completos del taller salen de su propio cuadro de precios.
+    return preciosPropios() ? _presuCatalogo.filter(e => e.sec !== 'Equipo completo') : _presuCatalogo;
+  }
+  function armarPresuCatalogo() {
     const out = [];
     PRESU_COMPONENTES.forEach(c => {
       if (c.p == null) return;
@@ -3139,7 +3163,6 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       if (t.p[k] == null) return;
       out.push({ clave: t.n + ' — ' + k, nom: t.n, sec: 'Mecánica · ' + t.s + ' · Cat. ' + presuCatLabel(k), base: t.p[k], tipo: 'mec' });
     }));
-    _presuCatalogo = out;
     return out;
   }
   // ===== PRECIOS POR EXCEL =====
@@ -3157,11 +3180,11 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       'Codigo (no tocar)': e.clave,
       'Rubro': e.sec,
       'Item': e.nom,
-      'Precio de lista': presuPrecioLista(e),
+      ...(sinPrecioDeLista(e) ? {} : { 'Precio de lista': presuPrecioLista(e) }),
       'Tu precio': (tallerConfig.listaPrecios && tallerConfig.listaPrecios.items || {})[e.clave] ?? '',
     }));
     const hoja = XLSX.utils.json_to_sheet(filas);
-    hoja['!cols'] = [{ wch: 42 }, { wch: 26 }, { wch: 46 }, { wch: 15 }, { wch: 13 }];
+    hoja['!cols'] = [{ wch: 42 }, { wch: 26 }, { wch: 46 }, { wch: 15 }, { wch: 13 }].slice(0, Object.keys(filas[0] || {}).length);
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, tipo === 'mec' ? 'Mecanica' : 'GNC');
     XLSX.writeFile(libro, `precios_${tipo === 'mec' ? 'mecanica' : 'gnc'}_${fechaLocalISO()}.xlsx`);
@@ -3208,7 +3231,9 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
   // El precio de lista con el ajuste general ya aplicado, ignorando cualquier
   // precio propio: es contra este número que se decide si lo tipeado es una
   // excepción real o simplemente lo mismo que ya daba la lista.
+  const sinPrecioDeLista = e => e.tipo === 'gnc' && preciosPropios();
   function presuPrecioLista(e) {
+    if (sinPrecioDeLista(e)) return 0;
     const lp = tallerConfig.listaPrecios || {};
     const aj = Number(lp[e.tipo === 'mec' ? 'ajusteMec' : 'ajusteGnc']) || 0;
     return Math.round(e.base * (1 + aj / 100));
@@ -3244,6 +3269,8 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       mo: 0,       // mano de obra base (solo GNC; en mecánica sale de los trabajos)
       desc: 0,     // % de descuento (solo sobre mano de obra)
       iva: false,
+      // Armado con los precios propios del taller, que ya son finales.
+      precioFinal: modo === 'gnc' && preciosPropios(),
       nota: '',
     };
   }
@@ -3264,8 +3291,6 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       descMonto: descNeto * f,
       subtotal: (moNeto + matNeto + tramNeto) * f,
       total: (moNeto - descNeto + matNeto + tramNeto) * f,
-      // La ganancia va SIEMPRE sin IVA: el IVA no es del taller.
-      ganancia: moNeto - descNeto, gananciaSinDesc: moNeto, resigna: descNeto,
     };
   }
 
@@ -3420,6 +3445,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
 
   /** Precio que hoy calcularía la receta para un servicio, para precargarlo. */
   function precioCalculadoServicio(def) {
+    if (preciosPropios()) return 0;
     const srv = PRESU_SERVICIOS.find(s => s.n === def.srv);
     if (!srv) return 0;
     const sumaComp = nombres => (nombres || []).reduce((t, n) => {
@@ -3609,20 +3635,24 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       ${presuListaBloque(p, i => i.tipo === 'repuesto', 'Sin repuestos.')}`;
 
     const hayComp = p.items.some(i => i.tipo === 'equipo');
+    const propio = esGnc && !!p.precioFinal;
+    const misEquipos = propio ? equiposDelTaller() : [];
     const secGnc = `
       <h3>Servicio <span class="presu-lite">— ¿qué vino a hacer?</span></h3>
       <div class="presu-row">
         <select id="p-sel-serv" style="flex:2;">
           <option value="">¿Qué vino a hacer?…</option>
           <optgroup label="Servicios frecuentes">
-            ${PRESU_SERVICIOS.map((s, i) => `<option value="${i}"${String(srvSel) === String(i) ? ' selected' : ''}>${escapeHtml(s.n)}</option>`).join('')}
+            ${propio
+              ? serviciosPrecios().filter(s => s.nombre).map(s => `<option value="propio:${s.id}"${srvSel === 'propio:' + s.id ? ' selected' : ''}>${escapeHtml(s.nombre)} — ${s.precio ? presuMoney(s.precio) : 'sin precio'}</option>`).join('')
+              : PRESU_SERVICIOS.map((s, i) => `<option value="${i}"${String(srvSel) === String(i) ? ' selected' : ''}>${escapeHtml(s.n)}</option>`).join('')}
           </optgroup>
           <optgroup label="Otros trabajos">
             <option value="instal"${srvSel === 'instal' ? ' selected' : ''}>Instalación de equipo</option>
             <option value="repar"${srvSel === 'repar' ? ' selected' : ''}>Otro trabajo</option>
           </optgroup>
         </select>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-presu-add-serv" style="${srvObj ? '' : 'visibility:hidden;'}">Agregar</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-presu-add-serv" style="${srvObj || String(srvSel).startsWith('propio:') ? '' : 'visibility:hidden;'}">Agregar</button>
       </div>
       ${srvObj && srvObj.porCil ? `
         <div class="presu-row">
@@ -3631,7 +3661,14 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         </div>
         <label class="presu-chk"><input type="checkbox" id="p-bajo-chasis"> Bajo chasis <span>(+${presuMoney(presuMo(srvObj, 'bajoChasis'))}, una sola vez)</span></label>` : ''}
 
-      ${srvSel === 'instal' ? `
+      ${srvSel === 'instal' && propio ? `
+        <h3>Equipo <span class="presu-lite">— tu cuadro de precios</span></h3>
+        ${misEquipos.length ? `<div class="presu-row">
+          <select id="p-sel-mieq" style="flex:2;">${misEquipos.map((e, i) => `<option value="${i}">${escapeHtml(e.sistema)}, ${escapeHtml(e.medida)} — ${presuMoney(e.precio)} instalado</option>`).join('')}</select>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-presu-add-mieq">Agregar</button>
+        </div>` : '<p class="scan-sub">Todavía no cargaste precios de instalación. Están en Mi taller → Lista de precios GNC.</p>'}` : ''}
+
+      ${srvSel === 'instal' && !propio ? `
         <h3>Equipo <span class="presu-lite">— lista del PEC</span></h3>
         <label class="presu-lbl">Cilindro</label>
         <select id="p-sel-cil">${PRESU_EQUIPOS.cil.map((c, i) => `<option value="${i}"${i === cilSel ? ' selected' : ''}>${escapeHtml(c.n)}</option>`).join('')}</select>
@@ -3671,14 +3708,14 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       ${secCliente}
       ${esGnc ? secGnc : secMec}
 
-      <h3>Descuento <span class="presu-lite">— solo sobre mano de obra</span></h3>
+      <h3>Descuento <span class="presu-lite">— ${propio ? 'sobre servicios y mano de obra, no sobre el equipo' : 'solo sobre mano de obra'}</span></h3>
       <div class="presu-row">
         <input type="number" id="p-desc" value="${p.desc || 0}" min="0" max="100" style="flex:1;">
         <span style="align-self:center; font-weight:700;">%</span>
         ${[5, 10, 15].map(d => `<button type="button" class="btn btn-ghost btn-sm" data-presu-desc="${d}">${d}%</button>`).join('')}
       </div>
 
-      <label class="presu-chk" style="margin-top:12px;"><input type="checkbox" id="p-iva"${p.iva ? ' checked' : ''}> Mostrar con IVA <span>(suma 21% sobre los precios de lista)</span></label>
+      ${propio ? '' : `<label class="presu-chk" style="margin-top:12px;"><input type="checkbox" id="p-iva"${p.iva ? ' checked' : ''}> Mostrar con IVA <span>(suma 21% sobre los precios de lista)</span></label>`}
 
       <label style="display:block; margin-top:12px;">Observaciones (salen en el presupuesto)
         <textarea id="p-nota" rows="2" placeholder="Ej: no incluye repuestos que aparezcan al desarmar">${escapeHtml(p.nota || '')}</textarea>
@@ -3690,14 +3727,8 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         ${extrasMo}
         <div class="presu-fila"><span>${esGnc ? 'Componentes' : 'Repuestos'}</span><span>${presuMoney(t.mat)}</span></div>
         ${t.tram > 0 ? `<div class="presu-fila"><span>Trámites</span><span>${presuMoney(t.tram)}</span></div>` : ''}
-        ${t.d > 0 && t.mo > 0 ? `<div class="presu-fila desc"><span>Descuento ${t.d}% (mano de obra)</span><span>-${presuMoney(t.descMonto)}</span></div>` : ''}
-        <div class="presu-total"><span>TOTAL <small>(${p.iva ? 'IVA incluido' : 'sin IVA'})</small></span><b>${presuMoney(t.total)}</b></div>
-        <div class="presu-gana">
-          <div class="presu-gana-fila"><span>Tu ganancia</span><b>${presuMoney(t.ganancia)}</b></div>
-          <div class="presu-gana-nota">${t.resigna > 0
-            ? `Sin el descuento ganabas ${presuMoney(t.gananciaSinDesc)} — <span class="rojo">estás resignando ${presuMoney(t.resigna)}</span>.`
-            : 'Lo que te queda después de pagar repuestos y trámites. Siempre sin IVA.'}</div>
-        </div>
+        ${t.d > 0 && t.mo > 0 ? `<div class="presu-fila desc"><span>Descuento ${t.d}%${propio ? '' : ' (mano de obra)'}</span><span>-${presuMoney(t.descMonto)}</span></div>` : ''}
+        <div class="presu-total"><span>TOTAL <small>${propio ? '' : p.iva ? '(IVA incluido)' : '(sin IVA)'}</small></span><b>${presuMoney(t.total)}</b></div>
       </div>
 
       <div class="form-actions" style="margin-top:14px;">
@@ -3769,7 +3800,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         salto(ls.length * 5);
         doc.text(ls, L, y); y += ls.length * 5;
       });
-      if (t.mo > 0) { salto(5); doc.text('•  Mano de obra, instalación y puesta a punto', L, y); y += 5; }
+      if (p.precioFinal ? Number(p.mo) > 0 : t.mo > 0) { salto(5); doc.text('•  Mano de obra, instalación y puesta a punto', L, y); y += 5; }
     } else {
       grupos.forEach(g => {
         const ls = doc.splitTextToSize(rotulo(g), R - L - 32);
@@ -3797,7 +3828,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     doc.setTextColor(0); y += 9;
 
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(120);
-    const pie = 'Precio final' + (p.iva ? ' con IVA incluido' : ' (sin IVA)') + '.'
+    const pie = 'Precio final' + (p.precioFinal ? '' : p.iva ? ' con IVA incluido' : ' (sin IVA)') + '.'
       + (p.modo === 'gnc' ? ' Incluye lo detallado arriba.' : '') + ' Presupuesto válido por 15 días.';
     const pl = doc.splitTextToSize(pie, R - L);
     salto(pl.length * 4 + 2);
@@ -5617,7 +5648,25 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       p.srvSel = selServ.value;
       render();
     });
-    if (q('#btn-presu-add-serv')) q('#btn-presu-add-serv').addEventListener('click', () => {
+    if (q('#btn-presu-add-mieq')) q('#btn-presu-add-mieq').addEventListener('click', () => {
+      const e = equiposDelTaller()[+q('#p-sel-mieq').value];
+      if (!e) return;
+      syncPresuFromDOM();
+      p.items.push({ tipo: 'equipo', nom: `Equipo ${e.sistema}, ${e.medida}`, neto: e.equipo, esEquipo: true });
+      p.mo = (Number(p.mo) || 0) + e.mo;
+      render();
+    });
+    if (q('#btn-presu-add-serv')) q('#btn-presu-add-serv').addEventListener('click', async () => {
+      if (String(p.srvSel).startsWith('propio:')) {
+        const s = serviciosPrecios().find(x => 'propio:' + x.id === p.srvSel);
+        if (!s) return;
+        if (!s.precio) { await customAlert(`Todavía no le pusiste precio a "${s.nombre}". Cargalo en Mi taller → Lista de precios GNC, o usá "Otro trabajo" para escribirlo a mano.`, 'Sin precio'); return; }
+        syncPresuFromDOM();
+        p.items.push({ tipo: 'trabajo', nom: s.nombre, neto: s.precio });
+        p.srvSel = '';
+        render();
+        return;
+      }
       const srv = PRESU_SERVICIOS[+p.srvSel];
       if (!srv) return;
       syncPresuFromDOM();
@@ -5663,9 +5712,15 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       hits.forEach(c => {
         const d = document.createElement('div');
         d.className = 'presu-res-item';
-        d.innerHTML = `<div>${escapeHtml(c.nom)}${c.ss ? '<span class="presu-ss">SIN STOCK</span>' : ''}
-          <div class="presu-por">${escapeHtml(c.sec)}</div></div><b>${c.p != null ? presuMoney(presuPrecioComp(c) * (p.iva ? 1.21 : 1)) : '—'}</b>`;
+        d.innerHTML = `<div>${escapeHtml(c.nom)}${c.ss && !p.precioFinal ? '<span class="presu-ss">SIN STOCK</span>' : ''}
+          <div class="presu-por">${escapeHtml(c.sec)}</div></div><b>${p.precioFinal ? (presuPrecioComp(c) ? presuMoney(presuPrecioComp(c)) : 'sin precio') : c.p != null ? presuMoney(presuPrecioComp(c) * (p.iva ? 1.21 : 1)) : '—'}</b>`;
         d.addEventListener('click', () => {
+          // Sin precio propio: se pasa el nombre a la carga a mano.
+          if (p.precioFinal && !presuPrecioComp(c)) {
+            q('#p-eqman-desc').value = c.nom;
+            q('#p-eqman-precio').focus();
+            return;
+          }
           syncPresuFromDOM();
           // La oblea y la prueba hidráulica no son repuestos: van como trámite.
           p.items.push({ tipo: c.sec === 'Trámite' ? 'tramite' : 'equipo', nom: c.nom, neto: presuPrecioComp(c) });
@@ -8269,7 +8324,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     const secServicios = `
       <label class="serv-switch"><input type="checkbox" id="tc-asistente-precios" ${asisOn ? 'checked' : ''}> El asistente de WhatsApp usa estos precios</label>
       <div class="agent-hint" style="margin-top:0;">${asisOn
-        ? 'Cambiás un precio acá, tocás <b>Guardar configuración</b> y el asistente lo usa en menos de un minuto. Sólo pasa los precios que escribiste vos o que confirmaste con <b>Es mi precio</b>; el resto lo contesta como “lo hacemos, el precio te lo confirma el taller”.'
+        ? 'Cambiás un precio acá, tocás <b>Guardar configuración</b> y el asistente lo usa en menos de un minuto. Sólo pasa los precios que escribiste vos' + (preciosPropios() ? '' : ' o que confirmaste con <b>Es mi precio</b>') + '; el resto lo contesta como “lo hacemos, el precio te lo confirma el taller”.'
         : 'Apagado: estos precios son sólo para tus presupuestos y el asistente no los ve.'}</div>
       ${asisOn ? `<div class="form-grid">
         <label>Recargo con tarjeta en 3 cuotas (%)
@@ -8288,7 +8343,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
             <input type="text" class="serv-nombre" data-serv-nombre="${f.id}" value="${escapeHtml(f.nombre)}" placeholder="Nombre del servicio">
             ${f.propio ? '' : `<input type="hidden" data-serv-base="${f.id}" value="${escapeHtml(f.nombreBase || '')}">`}
             <input type="number" min="0" step="1000" class="serv-precio" data-serv-precio="${f.id}" value="${f.precio || ''}" placeholder="$" inputmode="numeric">
-            ${f.propio
+            ${f.propio || preciosPropios()
               ? ''
               : (f.cargado
                 ? `<button type="button" class="btn btn-ghost btn-sm" data-serv-reset="${f.id}" title="Volver al precio de lista">↺</button>`
@@ -8306,11 +8361,11 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       ${secEquipos}
 
       <div class="lp-h" style="margin-top:18px;">3. Componentes y repuestos</div>
-      <div class="agent-hint" style="margin-top:0;">Bajá la planilla, tocá la columna “Tu precio” y volvé a subirla. La primera columna es un código: <b>no la toques</b>, es la que empareja cada ítem. Lo que dejes vacío sigue tomando el precio de lista, así te siguen llegando las actualizaciones.</div>
-      <label>Ajuste general de componentes y equipos (%)
+      <div class="agent-hint" style="margin-top:0;">${preciosPropios() ? 'Es opcional: sirve para presupuestar reparaciones. ' : ''}Bajá la planilla, tocá la columna “Tu precio” y volvé a subirla. La primera columna es un código: <b>no la toques</b>, es la que empareja cada ítem.${preciosPropios() ? '' : ' Lo que dejes vacío sigue tomando el precio de lista, así te siguen llegando las actualizaciones.'}</div>
+      ${preciosPropios() ? '' : `<label>Ajuste general de componentes y equipos (%)
         <input type="number" step="1" id="tc-aj-gnc" value="${escapeHtml(String((tallerConfig.listaPrecios || {}).ajusteGnc || ''))}" placeholder="0">
         <span class="hint">Si tus precios están parejo por encima (o por debajo) de la lista, con esto solo alcanza.</span>
-      </label>
+      </label>`}
       <div class="form-actions" style="margin-top:8px;">
         <button type="button" class="btn btn-ghost btn-sm" data-precios-bajar="gnc">${btnIco('upload')}Descargar Excel</button>
         <label class="btn btn-ghost btn-sm" style="cursor:pointer;">${btnIco('download')}Subir Excel<input type="file" accept=".xlsx,.xls,.csv" data-precios-subir="gnc" style="display:none;"></label>
@@ -11008,7 +11063,10 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       const tsCfgLocal = tallerConfig.actualizadoEn || '';
       const tsCfgRemoto = (remoto && remoto.tallerConfig && remoto.tallerConfig.actualizadoEn) || '';
       if (tsCfgRemoto > tsCfgLocal) {
-        tallerConfig = migrarPecsConfig({ ...TALLER_CONFIG_DEFAULT, ...remoto.tallerConfig });
+        const teniaLista = tallerConfig.listaPecmar === true;
+        tallerConfig = migrarPecsConfig({ ...TALLER_CONFIG_DEFAULT, ...remoto.tallerConfig }, (remoto.clientes || []).concat(clientes));
+        // Un equipo recién instalado no le puede sacar la lista al que la usa.
+        if (teniaLista) tallerConfig.listaPecmar = true;
         if (remoto.tallerNombre) { tallerNombre = remoto.tallerNombre; await saveTaller(); }
         await saveTallerConfig(false);
         cambioLocal = true;
@@ -13695,23 +13753,24 @@ Un objeto por renglón. Las patentes argentinas tienen formato AAA111 (viejas) o
         const r = root.querySelector('#btn-lp-reset');
         if (r) r.disabled = !n;
       };
+      const subLp = (e, propio) => `${escapeHtml(e.sec)}${sinPrecioDeLista(e) ? '' : ' · lista ' + presuMoney(e.base)}${propio ? ' · <b>precio propio</b>' : ''}`;
       const filaLp = (e) => {
         const pr = presuPrecioDe(e);
         const d = document.createElement('div');
         d.className = 'lp-item' + (pr.propio ? ' lp-propio' : '');
         d.innerHTML = `<div class="lp-item-info">
             <div>${escapeHtml(e.nom)}</div>
-            <div class="presu-por">${escapeHtml(e.sec)} · lista ${presuMoney(e.base)}${pr.propio ? ' · <b>precio propio</b>' : ''}</div>
+            <div class="presu-por">${subLp(e, pr.propio)}</div>
           </div>
-          <input type="number" min="0" step="100" class="lp-item-input" value="${pr.valor}">
-          <button type="button" class="btn btn-ghost btn-sm lp-item-reset"${pr.propio ? '' : ' hidden'}>A lista</button>`;
+          <input type="number" min="0" step="100" class="lp-item-input" value="${pr.valor || ''}" placeholder="Tu precio">
+          <button type="button" class="btn btn-ghost btn-sm lp-item-reset"${pr.propio ? '' : ' hidden'}>${sinPrecioDeLista(e) ? 'Borrar' : 'A lista'}</button>`;
         const input = d.querySelector('.lp-item-input');
         const reset = d.querySelector('.lp-item-reset');
         const marcar = (propio) => {
           d.classList.toggle('lp-propio', propio);
           reset.hidden = !propio;
           const sub = d.querySelector('.presu-por');
-          sub.innerHTML = `${escapeHtml(e.sec)} · lista ${presuMoney(e.base)}${propio ? ' · <b>precio propio</b>' : ''}`;
+          sub.innerHTML = subLp(e, propio);
         };
         input.addEventListener('change', async () => {
           tallerConfig.listaPrecios = tallerConfig.listaPrecios || { ajusteGnc: 0, ajusteMec: 0, items: {} };
@@ -13720,7 +13779,7 @@ Un objeto por renglón. Las patentes argentinas tienen formato AAA111 (viejas) o
           // Volver al precio que ya daba la lista no es un precio propio: se
           // borra la excepción para que el ajuste general siga mandando.
           const conAjuste = presuPrecioLista(e);
-          if (input.value === '' || !(v >= 0) || v === conAjuste) { delete items[e.clave]; input.value = conAjuste; marcar(false); }
+          if (input.value === '' || !(v >= 0) || v === conAjuste) { delete items[e.clave]; input.value = conAjuste || ''; marcar(false); }
           else { items[e.clave] = v; marcar(true); }
           await saveTallerConfig();
           contarPropios();
@@ -13728,7 +13787,7 @@ Un objeto por renglón. Las patentes argentinas tienen formato AAA111 (viejas) o
         reset.addEventListener('click', async () => {
           delete ((tallerConfig.listaPrecios || {}).items || {})[e.clave];
           await saveTallerConfig();
-          input.value = presuPrecioDe(e).valor;
+          input.value = presuPrecioDe(e).valor || '';
           marcar(false);
           contarPropios();
         });
