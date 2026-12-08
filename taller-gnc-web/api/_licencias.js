@@ -587,6 +587,42 @@ export async function guardarEstadoTramites(license, estados) {
   await escribirJsonBlob(estadoPath(license), { estados: estados || {}, actualizado: new Date().toISOString() });
 }
 
+// --- Precios que usa el asistente de WhatsApp ---
+// Los publica la app del taller y los lee el CRM por /api/servidor en cada
+// charla: Estelita es el único lugar donde se cargan. Un archivo por licencia.
+function preciosPath(license) {
+  return 'sistema/precios-' + normCodigo(license).replace(/[^A-Z0-9_-]/g, '').slice(0, 60) + '.json';
+}
+const textoCorto = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
+const importe = v => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 && n < 1e9 ? n : null; };
+/** Sólo pasan los campos conocidos: esto termina escrito en el pedido a la IA. */
+export function limpiarPrecios(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  if (p.activo !== true) return { activo: false };
+  const hace = p.hace && typeof p.hace === 'object' ? p.hace : {};
+  const lista = v => (Array.isArray(v) ? v : []);
+  return {
+    activo: true,
+    hace: { tramites: hace.tramites !== false, instalaciones: hace.instalaciones !== false, mecanica: hace.mecanica !== false },
+    servicios: lista(p.servicios).slice(0, 80).map(s => ({
+      id: textoCorto(s && s.id, 30), nombre: textoCorto(s && s.nombre, 90),
+      precio: importe(s && s.precio), cuota3: importe(s && s.cuota3), cuota6: importe(s && s.cuota6),
+    })).filter(s => s.nombre),
+    sistemas: lista(p.sistemas).slice(0, 20).map(s => textoCorto(s, 60)).filter(Boolean),
+    equipos: lista(p.equipos).slice(0, 200).map(e => ({
+      medida: textoCorto(e && e.medida, 40), sistema: textoCorto(e && e.sistema, 60),
+      precio: importe(e && e.precio), cuota3: importe(e && e.cuota3), cuota6: importe(e && e.cuota6),
+    })).filter(e => e.medida && e.sistema && e.precio),
+  };
+}
+export async function guardarPrecios(license, precios) {
+  await escribirJsonBlob(preciosPath(license), { ...precios, actualizado: new Date().toISOString() });
+}
+/** Deja pasar el error de lectura: "no se pudo leer" no es lo mismo que "no hay". */
+export async function leerPrecios(license) {
+  return (await leerJsonBlob(preciosPath(license))) || null;
+}
+
 // --- Pedidos de turno desde WhatsApp (Nivel 2) ---
 // El CRM empuja acá los pedidos de turno que hace el cliente por WhatsApp;
 // Estelita los lee y el dueño los carga a su agenda con un toque. Un archivo

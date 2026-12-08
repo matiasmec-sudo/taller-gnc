@@ -3,6 +3,8 @@
 // POST: Estelita empuja el índice de estados del taller {license, estados}.
 //   estados = { "AA123BB": { nombre, estado, obleaLista, obleaListaEn, proximoTurno,
 //                            vencOblea, vencCilindro, vencReal, aniosCilindro, sinGnc }, ... }
+// POST {license, precios}: la lista que usa el asistente de WhatsApp. El CRM la
+//   lee por /api/servidor (acción "precios"), no por acá.
 // GET ?license=X&patente=Y: el CRM consulta el estado de una patente para que
 //   el agente responda "¿está lista tu oblea?" con datos reales.
 //
@@ -12,7 +14,7 @@
 // Igual que /api/licencia, este endpoint es un "oráculo": contesta distinto
 // según si el código existe o no, así que sirve para probar códigos hasta dar
 // con uno válido. Por eso tiene el mismo límite de intentos por IP.
-import { licenciaValida, leerEstadoTramites, guardarEstadoTramites } from './_licencias.js';
+import { licenciaValida, leerEstadoTramites, guardarEstadoTramites, limpiarPrecios, guardarPrecios } from './_licencias.js';
 import { chequearIntentos, registrarFallo, registrarAciertoSiHaceFalta, esperar } from './_ratelimit.js';
 
 export default async function handler(req, res) {
@@ -27,12 +29,18 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'POST') {
-    const { license, estados } = req.body || {};
+    const { license, estados, precios } = req.body || {};
     if (!(await licenciaValida(license))) {
       await esperar(await registrarFallo(req, { reiniciar: limite.reiniciar, datos: limite.datos }));
       return res.status(403).json({ error: 'Código de licencia no válido.' });
     }
     await registrarAciertoSiHaceFalta(req, limite);
+    if (precios !== undefined) {
+      const limpios = limpiarPrecios(precios);
+      if (!limpios) return res.status(400).json({ error: 'La lista de precios no es válida.' });
+      await guardarPrecios(license, limpios);
+      return res.status(200).json({ ok: true });
+    }
     if (!estados || typeof estados !== 'object' || Array.isArray(estados)) {
       return res.status(400).json({ error: 'Faltan los estados.' });
     }
