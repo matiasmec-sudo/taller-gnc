@@ -918,6 +918,7 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
 @media (max-width: 560px) {
   #gnc-app .serv-fila { flex-wrap: wrap; }
   #gnc-app .serv-nombre-fijo, #gnc-app .serv-nombre { flex: 1 0 100%; }
+  #gnc-app .serv-fila .serv-precio { flex: 1 1 70px; width: 70px; min-width: 0; }
 }
 
 #gnc-app .hidden { display: none !important; }
@@ -1216,6 +1217,8 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     serviciosNombres: {},
     // Renglones donde el taller confirmó que el precio de lista es el suyo.
     serviciosFijos: {},
+    // Renglones estándar que el taller sacó con el tachito: { mang: true }.
+    serviciosOcultos: {},
     // Prendido: el asistente de WhatsApp toma los precios de acá. Apagado por
     // defecto, porque hay talleres con los precios ya escritos en el CRM.
     asistentePrecios: false,
@@ -3441,7 +3444,8 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     const guardados = (tallerConfig.serviciosFinales && typeof tallerConfig.serviciosFinales === 'object')
       ? tallerConfig.serviciosFinales : {};
     const nombres = tallerConfig.serviciosNombres || {};
-    const estandar = SERVICIOS_ESTANDAR.map(d => ({
+    const ocultos = tallerConfig.serviciosOcultos || {};
+    const estandar = SERVICIOS_ESTANDAR.filter(d => !ocultos[d.id]).map(d => ({
       id: d.id,
       // El taller puede renombrar cualquier renglón: no todos le dicen igual a
       // lo mismo ("cambio de reductor" vs "cambio de regulador").
@@ -8278,16 +8282,18 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
             ${f.propio ? '' : `<input type="hidden" data-serv-base="${f.id}" value="${escapeHtml(f.nombreBase || '')}">`}
             <input type="number" min="0" step="1000" class="serv-precio" data-serv-precio="${f.id}" value="${f.precio || ''}" placeholder="$" inputmode="numeric">
             ${f.propio
-              ? `<button type="button" class="btn btn-trash btn-sm" data-serv-borrar="${f.id}" title="Quitar este servicio">${trashSvg()}</button>`
+              ? ''
               : (f.cargado
                 ? `<button type="button" class="btn btn-ghost btn-sm" data-serv-reset="${f.id}" title="Volver al precio de lista">↺</button>`
                 : (asisOn && f.precio
                   ? `<button type="button" class="btn btn-ghost btn-sm" data-serv-fijar="${f.id}" title="Confirmar que cobrás este precio">Es mi precio</button>`
                   : `<span class="serv-calc">${f.precio ? 'Precio de lista' : 'Sin precio publicado'}</span>`))}
+            <button type="button" class="btn btn-trash btn-sm" data-serv-borrar="${f.id}" title="Quitar este servicio" aria-label="Quitar este servicio">${trashSvg()}</button>
           </div>`).join('')}
       </div>
       <div class="form-actions" style="margin-top:10px;">
         <button type="button" class="btn btn-ghost btn-sm" id="btn-serv-agregar">+ Agregar un servicio propio</button>
+        ${Object.keys(tallerConfig.serviciosOcultos || {}).length ? `<button type="button" class="btn btn-ghost btn-sm" id="btn-serv-recuperar">Recuperar los que saqué (${Object.keys(tallerConfig.serviciosOcultos).length})</button>` : ''}
       </div>
 
       ${secEquipos}
@@ -12481,11 +12487,23 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
     });
     root.querySelectorAll('[data-serv-borrar]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const i = Number(btn.getAttribute('data-serv-borrar').replace('propio-', ''));
+        const id = btn.getAttribute('data-serv-borrar');
         syncTallerConfigFromDOM();
+        if (!id.startsWith('propio-')) {
+          tallerConfig.serviciosOcultos = { ...(tallerConfig.serviciosOcultos || {}), [id]: true };
+          render();
+          return;
+        }
+        const i = Number(id.replace('propio-', ''));
         tallerConfig.serviciosPropios = (tallerConfig.serviciosPropios || []).filter((_, k) => k !== i);
         render();
       });
+    });
+    const btnServRecuperar = root.querySelector('#btn-serv-recuperar');
+    if (btnServRecuperar) btnServRecuperar.addEventListener('click', () => {
+      syncTallerConfigFromDOM();
+      tallerConfig.serviciosOcultos = {};
+      render();
     });
     // "↺" devuelve el renglón al precio que calcula la lista de precios.
     root.querySelectorAll('[data-serv-reset]').forEach(btn => {
