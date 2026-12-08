@@ -1771,7 +1771,60 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     return order[a.level] <= order[b.level] ? a : b;
   }
 
-  function cleanPhone(p) { return (p || '').replace(/\D/g, ''); }
+  // Los teléfonos se cargan como cada uno los dice ("011 15 5555-1234",
+  // "11 5555-1234", "15-555-1234") y WhatsApp sólo entiende 549 + área + número.
+  // Sin el 549, un 11 se lee como Estados Unidos (+1) y el mensaje no sale.
+  const AREAS_DE_3 = new Set(('220 221 223 230 236 237 249 260 261 263 264 266 280 291 294 297 298 299 '
+    + '336 341 342 343 345 348 351 353 358 362 364 370 376 379 380 381 383 385 387 388').split(' '));
+  function largoDeArea(n) { return n.startsWith('11') ? 2 : AREAS_DE_3.has(n.slice(0, 3)) ? 3 : 4; }
+
+  /** Área + número (10 dígitos, sin 0 ni 15) si el teléfono es argentino y está completo; si no, null. */
+  function nacionalAr(crudo) {
+    let n = String(crudo || '').replace(/\D/g, '').replace(/^00/, '');
+    if (/^\s*(\+|00)/.test(String(crudo || '')) && !n.startsWith('54')) return null;
+    if (n.startsWith('54') && n.length >= 12) n = n.slice(2);
+    n = n.replace(/^0/, '');
+    if (n.startsWith('9') && n.length >= 11) n = n.slice(1).replace(/^0/, '');
+    if (n.length === 12) {
+      const a = largoDeArea(n);
+      if (n.slice(a, a + 2) === '15') n = n.slice(0, a) + n.slice(a + 2);
+    }
+    return /^(11|[23]\d)\d{8}$/.test(n) ? n : null;
+  }
+
+  /** El área de ese largo que más se repite entre los clientes del taller. */
+  // Se recuerda unos segundos: una lista larga lo pide una vez por renglón.
+  let areasVistas = { en: 0 };
+  function areaDelTaller(largo) {
+    if (Date.now() - areasVistas.en > 5000) areasVistas = { en: Date.now() };
+    if (areasVistas[largo] !== undefined) return areasVistas[largo];
+    const cuenta = {};
+    (clientes || []).forEach(c => {
+      const n = nacionalAr(c.telefono);
+      if (n && largoDeArea(n) === largo) cuenta[n.slice(0, largo)] = (cuenta[n.slice(0, largo)] || 0) + 1;
+    });
+    areasVistas[largo] = Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a])[0] || '';
+    return areasVistas[largo];
+  }
+
+  /** El número como lo quiere WhatsApp. Lo que no se reconoce va como está escrito. */
+  function cleanPhone(p) {
+    const texto = String(p || '');
+    // Dos teléfonos en el mismo renglón: se usa el primero que esté completo.
+    const partes = texto.split(/[\/;,]|\s[yo]\s/);
+    const entero = [texto, ...(partes.length > 1 ? partes : [])].map(nacionalAr).find(Boolean);
+    if (entero) return '549' + entero;
+    const d = texto.replace(/\D/g, '');
+    if (/^\s*(\+|00)/.test(texto)) return d.replace(/^00/, '');
+    // Sin código de área: el largo dice de dónde es (8 cifras, sólo Buenos Aires).
+    const local = /^15\d{6,8}$/.test(d) ? d.slice(2) : d;
+    if (/^[2-9]\d{7}$/.test(local)) return '54911' + local;
+    if (/^[2-9]\d{5,6}$/.test(local)) {
+      const area = areaDelTaller(10 - local.length);
+      if (area) return '549' + area + local;
+    }
+    return d;
+  }
 
   // Validaciones de formato (no bloquean: solo muestran un aviso suave).
   function patenteValida(p) {
@@ -1925,7 +1978,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     return `https://wa.me/${phone}?text=${encodeURIComponent(texto || '')}`;
   }
   function abrirWhatsapp(phone, texto) {
-    const tel = cleanPhone(phone);
+    const tel = String(phone || '').replace(/\D/g, '');
     const web = waUrlWeb(tel, texto);
     const query = `phone=${tel}&text=${encodeURIComponent(texto || '')}`;
     const esAndroid = /Android/i.test(navigator.userAgent || '');
@@ -5202,7 +5255,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       trabajo: cu.trabajo || 'el trabajo',
       saldo: presuMoney(e.debe),
     });
-    abrirWhatsapp(tel, texto);
+    abrirWhatsapp(cleanPhone(tel), texto);
   }
 
   // Después de emitir un comprobante o una factura: preguntar si se cobró y
@@ -6817,8 +6870,8 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
           <input type="text" id="qa-patente" placeholder="Ej: AB123CD" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" style="text-transform:uppercase;">
           <span class="formato-hint" id="qa-patente-hint" style="display:none;">Formato de patente poco habitual — revisá que esté bien.</span>
         </label>
-        <label class="campo-obligatorio">Teléfono (con código de país, sin +) *
-          <input type="tel" id="qa-telefono" placeholder="Ej: 5492235551234">
+        <label class="campo-obligatorio">Teléfono (con código de área) *
+          <input type="tel" id="qa-telefono" placeholder="Ej: 11 5555-1234 o 223 555-1234">
         </label>
         <label>Nombre (opcional)
           <input type="text" id="qa-nombre" placeholder="Ej: Juan Pérez">
@@ -8516,8 +8569,8 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         </label>
       </div>
       <div class="form-grid">
-        <label class="campo-obligatorio">Teléfono del cliente (con código de país, sin +) *
-          <input type="tel" id="f-telefono" value="${escapeHtml(c.telefono)}" placeholder="Ej: 5492235551234">
+        <label class="campo-obligatorio">Teléfono del cliente (con código de área) *
+          <input type="tel" id="f-telefono" value="${escapeHtml(c.telefono)}" placeholder="Ej: 11 5555-1234 o 223 555-1234">
           <span style="display:block; margin-top:3px; font-size:11px; color:var(--text-muted);">Es al que se le mandan los avisos de vencimiento y los turnos.</span>
         </label>
       </div>
@@ -9627,7 +9680,9 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     // Escritorio o navegador sin compartir: descarga + chat directo del PEC
     // (acá adjuntar a mano es fácil: arrastrás el PDF a la ventana).
     descargarBlob(blob, filename);
-    const pecPhone = cleanPhone(pec && pec.telefono);
+    // Un PEC puede tener WhatsApp en un fijo (va sin el 9): si está escrito con el 54, se respeta.
+    const pecDigitos = String((pec && pec.telefono) || '').replace(/\D/g, '');
+    const pecPhone = /^54[^9]\d{9}$/.test(pecDigitos) ? pecDigitos : cleanPhone(pecDigitos);
     abrirWhatsapp(pecPhone || '', mensaje + renderMensaje('adjuntoPc', {}));
   }
 
@@ -13925,7 +13980,7 @@ Un objeto por renglón. Las patentes argentinas tienen formato AAA111 (viejas) o
             const msg = renderMensaje('turnoPerdido', {
               ...varsTaller(), nombre: nombre || '', fecha: fmtDate(t.fecha),
             });
-            abrirWhatsapp(c.telefono, msg);
+            abrirWhatsapp(cleanPhone(c.telefono), msg);
           }
         }
       });
