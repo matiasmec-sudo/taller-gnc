@@ -1687,11 +1687,16 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     const codigo = (localStorage.getItem(LICENSE_KEY) || '').trim();
     const hayDatos = clientes.length || presupuestos.length || cajaVivos(caja.cuentas).length;
     let falla = '';
+    let porCorreo = null;
     if (hayDatos) {
       const antes = boton.innerHTML;
       boton.disabled = true;
       boton.textContent = 'Guardando en la nube…';
-      try { falla = await subirTodoALaNube(); } finally { boton.disabled = false; boton.innerHTML = antes; }
+      try {
+        falla = await subirTodoALaNube();
+        // Sin respuesta se muestra la clave: peor es que se quede sin poder entrar.
+        if (!falla) porCorreo = await apiRespaldo({ accion: 'recuperacion-estado' }).catch(() => null);
+      } finally { boton.disabled = false; boton.innerHTML = antes; }
     }
     if (falla) {
       const r = await mostrarModal({
@@ -1709,7 +1714,9 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     } else {
       const clave = localStorage.getItem(SYNC_CLAVE_KEY);
       const ok = await customConfirm(hayDatos
-        ? `Tus ${clientes.length} clientes ya están guardados en la nube. Se borran sólo de este equipo.\n\nAnotá esto, lo vas a necesitar para volver a entrar:\nCódigo: ${codigo}\nClave de la copia: ${clave}`
+        ? `Tus ${clientes.length} clientes ya están guardados en la nube. Se borran sólo de este equipo.\n\nAnotá esto, lo vas a necesitar para volver a entrar:\nCódigo: ${codigo}\n${porCorreo && porCorreo.activa
+          ? `\nTambién vas a necesitar la clave de la copia. Si no te la acordás, la recuperás con tu correo (${porCorreo.correo}).`
+          : `Clave de la copia: ${clave}`}`
         : `Para volver a entrar vas a necesitar tu código: ${codigo}`,
         { titulo: 'Cerrar sesión', okLabel: 'Cerrar sesión' });
       if (!ok) return;
