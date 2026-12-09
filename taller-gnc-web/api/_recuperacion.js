@@ -125,12 +125,12 @@ export async function recuperacion(accion, body, { taller, leer }) {
 
   if (accion === 'recuperacion-guardar' || accion === 'recuperacion-quitar') {
     const clave = String(body.clave || '');
-    if (!clave || clave.length > 300) throw new Aviso(403, 'Esa clave no abre la copia.');
+    if (!clave || clave.length > 300) throw new Aviso(403, 'Esa no es la clave de tu taller.');
     // Se reintenta: recién subida, la nube puede tardar un segundo en mostrarla.
     for (let intento = 1; ; intento++) {
       const copia = await leer(`respaldos/${taller}/datos.json`);
       if (copia && await claveAbre(copia, clave)) break;
-      if (intento === 3) throw copia ? new Aviso(403, 'Esa clave no abre la copia.') : new Aviso(409, 'Todavía no hay una copia en la nube.');
+      if (intento === 3) throw copia ? new Aviso(403, 'Esa no es la clave de tu taller.') : new Aviso(409, 'Todavía no hay datos guardados.');
       await new Promise((r) => setTimeout(r, 800));
     }
 
@@ -151,7 +151,7 @@ export async function recuperacion(accion, body, { taller, leer }) {
     let avisoEnviado = true;
     if (cambia) {
       const c = armarCorreo('Este correo quedó guardado en Estelita', [
-        'Si te olvidás la clave de tu copia de seguridad, la vas a poder recuperar con este correo.',
+        'Si te olvidás tu clave, la vas a poder recuperar con este correo.',
         'No tenés que hacer nada más. Si no usás Estelita, alguien escribió mal su correo: podés ignorar este mensaje.',
       ]);
       avisoEnviado = (await enviarCorreo({ para: correo, asunto: 'Tu correo quedó guardado en Estelita', ...c })).ok;
@@ -160,7 +160,7 @@ export async function recuperacion(accion, body, { taller, leer }) {
   }
 
   if (accion === 'recuperacion-pedir') {
-    if (!activa) throw new Aviso(404, 'Este taller no tiene un correo guardado para recuperar la clave. Escribinos por WhatsApp.');
+    if (!activa) throw new Aviso(404, 'Tu taller no dejó un correo para recuperar la clave. Si tenés otro equipo con Estelita, probá ahí, o escribile al equipo de Estelita.');
     await limpiarViejos(base);
     await correoDelDia(base);
     const pedido = crypto.randomBytes(12).toString('hex');
@@ -168,7 +168,7 @@ export async function recuperacion(accion, body, { taller, leer }) {
     await guardarJson(`${base}t/numero-${pedido}.json`, { firma: firma(pedido + numero), vence: Date.now() + VENCE_MS }, false);
     const c = armarCorreo('Tu número para recuperar la clave', [
       'Escribilo en Estelita. Sirve por 15 minutos.',
-      'Si no lo pediste vos, no se lo pases a nadie: con ese número se puede ver la clave de tu copia.',
+      'Si no lo pediste vos, no se lo pases a nadie: con ese número se puede ver tu clave.',
     ], numero);
     const r = await enviarCorreo({ para: ficha.correo, asunto: 'Tu número para recuperar la clave de Estelita', ...c });
     if (!r.ok) throw new Aviso(502, 'No se pudo mandar el correo. Probá en unos minutos.');

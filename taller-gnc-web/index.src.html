@@ -421,6 +421,7 @@
   padding: 14px; margin-top: 14px;
 }
 #gnc-app .agent-box label { display: block; font-family: var(--mono); font-size: 11px; color: var(--flame); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+#gnc-app .btn-link-chico { background: none; border: 0; padding: 8px 0; font: inherit; font-size: 13px; color: var(--text-muted); text-decoration: underline; cursor: pointer; }
 #gnc-app .agent-hint { font-size: 11.5px; color: var(--text-muted); margin-top: 8px; line-height: 1.5; }
 #gnc-app .agent-result { font-family: var(--mono); font-size: 12px; margin-top: 10px; padding: 10px; border-radius: 12px; background: rgba(29,91,216,0.06); border: 1px solid var(--flame-dim); }
 #gnc-app .agent-result.err { background: #FDE8E5; border-color: #F0B4AB; color: #C0281A; }
@@ -1076,7 +1077,7 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     guardadoFallido = { que, ts: Date.now() };
     if (!avisoGuardadoFallido) {
       avisoGuardadoFallido = true;
-      customAlert('No se pudo guardar ' + que + ' en este dispositivo — puede estar sin espacio. Guardá una copia en la nube ahora mismo (menú → Copia de seguridad en la nube) y liberá espacio antes de seguir cargando.', 'Atención: no se pudo guardar');
+      customAlert('No se pudo guardar ' + que + ' en este dispositivo — puede estar sin espacio. Entrá a ☰ → Guardar mis datos, tocá "Guardar ahora" y hacé lugar antes de seguir cargando.', 'Atención: no se pudo guardar');
     }
     // Redibujar para que aparezca el banner, pero NO en medio del asistente:
     // ahí el panel ocupa toda la pantalla (el banner no se muestra igual) y un
@@ -1674,13 +1675,13 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
 
   /** Sube lo pendiente. Devuelve '' si quedó todo en la nube, o por qué no se puede asegurar. */
   async function subirTodoALaNube() {
-    if (!syncActiva()) return 'La copia automática está apagada en este equipo.';
+    if (!syncActiva()) return 'En este equipo no se están guardando tus datos en internet.';
     const limite = Date.now() + 60000;
     while (sincronizando && Date.now() < limite) await new Promise(r => setTimeout(r, 300));
-    if (sincronizando) return 'La copia en la nube está tardando demasiado.';
+    if (sincronizando) return 'Guardar tus datos está tardando demasiado.';
     const antes = new Date().toISOString();
     await sincronizar('cerrar sesión');
-    return (syncUltima || '') >= antes ? syncEstado : (syncEstado || 'No se pudo guardar la copia en la nube.');
+    return (syncUltima || '') >= antes ? syncEstado : (syncEstado || 'No se pudieron guardar tus datos en internet.');
   }
 
   async function cerrarSesion(boton) {
@@ -1691,7 +1692,7 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     if (hayDatos) {
       const antes = boton.innerHTML;
       boton.disabled = true;
-      boton.textContent = 'Guardando en la nube…';
+      boton.textContent = 'Guardando…';
       try {
         falla = await subirTodoALaNube();
         // Sin respuesta se muestra la clave: peor es que se quede sin poder entrar.
@@ -1704,19 +1705,19 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
         mensaje: `${falla}\n\nLo que cargaste en este equipo (${clientes.length} clientes) puede no estar guardado en otro lado. Si cerrás sesión ahora, se puede perder.`,
         botones: [
           { label: 'Cerrar igual', value: 'igual', variant: 'ghost' },
-          { label: 'Ver la copia de seguridad', value: 'copia', variant: 'primary' },
+          { label: 'Guardar mis datos', value: 'copia', variant: 'primary' },
         ],
       });
-      if (r === 'copia') { cerrarPanelesConsulta(); menuOpen = false; showRespaldo = true; render(); return; }
+      if (r === 'copia') { abrirRespaldo(); return; }
       if (r !== 'igual') return;
-      const seguro = await customConfirm(`Se borran ${clientes.length} clientes de este equipo, con sus trámites y fotos. Lo que no esté en la nube o en otro equipo no se puede recuperar.`, { titulo: '¿Borrar y cerrar sesión?', okLabel: 'Borrar y cerrar', danger: true });
+      const seguro = await customConfirm(`Se borran ${clientes.length} clientes de este equipo, con sus trámites y fotos. Lo que no esté en internet o en otro equipo no se puede recuperar.`, { titulo: '¿Borrar y cerrar sesión?', okLabel: 'Borrar y cerrar', danger: true });
       if (!seguro) return;
     } else {
       const clave = localStorage.getItem(SYNC_CLAVE_KEY);
       const ok = await customConfirm(hayDatos
-        ? `Tus ${clientes.length} clientes ya están guardados en la nube. Se borran sólo de este equipo.\n\nAnotá esto, lo vas a necesitar para volver a entrar:\nCódigo: ${codigo}\n${porCorreo && porCorreo.activa
-          ? `\nTambién vas a necesitar la clave de la copia. Si no te la acordás, la recuperás con tu correo (${porCorreo.correo}).`
-          : `Clave de la copia: ${clave}`}`
+        ? `Todo está guardado en internet (${nClientes(clientes.length)}). Se borra sólo de este equipo.\n\nAnotá esto, lo vas a necesitar para volver a entrar:\nCódigo: ${codigo}\n${porCorreo && porCorreo.activa
+          ? `\nTambién vas a necesitar tu clave. Si no te la acordás, la recuperás con tu correo (${porCorreo.correo}).`
+          : `Clave: ${clave}`}`
         : `Para volver a entrar vas a necesitar tu código: ${codigo}`,
         { titulo: 'Cerrar sesión', okLabel: 'Cerrar sesión' });
       if (!ok) return;
@@ -1759,7 +1760,7 @@ body.gnc-dark .gnc-modal-box select, body.gnc-dark .gnc-modal-box input { backgr
     });
     if (r === 'mismo') return 'seguir';
     if (r !== 'otro') return null;
-    const ok = await customConfirm(`Para entrar con otro taller se borran de este equipo los ${guardados.length} clientes guardados. Si no están en la nube o en otro equipo, se pierden.`, { titulo: '¿Borrar los datos de este equipo?', okLabel: 'Borrar y entrar', danger: true });
+    const ok = await customConfirm(`Para entrar con otro taller se borran de este equipo los ${guardados.length} clientes guardados. Si no están en internet o en otro equipo, se pierden.`, { titulo: '¿Borrar los datos de este equipo?', okLabel: 'Borrar y entrar', danger: true });
     return ok ? 'vaciar' : null;
   }
 
@@ -6642,20 +6643,20 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       if (!recup) return '';
       if (pendiente && pendiente !== '=') return `<div class="agent-hint">Guardando tu correo (${escapeHtml(pendiente)})…</div>`;
       if (recup.activa && !recupEditando) return `
-        <div class="agent-hint">✅ Si te olvidás la clave, la recuperás con tu correo: <b>${escapeHtml(recup.correo)}</b></div>
-        <div class="form-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-recup="editar">Cambiar el correo</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-recup="quitar">No guardar mi clave</button>
+        <p class="scan-sub" style="margin:18px 0 0;">Si te olvidás la clave, la recuperás con tu correo: <b>${escapeHtml(recup.correo)}</b></p>
+        <div style="display:flex; flex-wrap:wrap; gap:0 18px;">
+          <button type="button" class="btn-link-chico" data-recup="editar">Cambiar el correo</button>
+          <button type="button" class="btn-link-chico" data-recup="quitar">No quiero que guarden mi clave</button>
         </div>`;
       return `
         <label style="display:block; margin-top:12px;">Tu correo, para recuperar la clave si te la olvidás
           ${correo}
         </label>
-        <div class="agent-hint">Guardamos tu clave bajo llave para poder devolvértela.</div>
+        <div class="agent-hint">Guardamos tu clave protegida, sólo para devolvértela.</div>
         <div class="form-actions"><button type="button" class="btn btn-primary btn-sm" data-recup="guardar">Guardar mi correo</button></div>`;
     }
-    if (recup && recup.activa) {
-      if (!recupPedido) return '<div class="form-actions" style="margin-top:4px;"><button type="button" class="btn btn-ghost btn-sm" data-recup="pedir">Olvidé mi clave</button></div>';
+    if (respaldoUltima) {
+      if (!recupPedido) return '<button type="button" class="btn-link-chico" data-recup="pedir">Olvidé mi clave</button>';
       return `
         <label style="display:block; margin-top:12px;">Te mandamos un número de 6 cifras a ${escapeHtml(recupPedido.correo)}
           <input type="text" id="recup-numero" inputmode="numeric" maxlength="7" autocomplete="one-time-code" placeholder="000000">
@@ -6672,7 +6673,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         <span>Quiero poder recuperar la clave con mi correo</span>
       </label>
       <div id="recup-correo-fila" style="margin-top:8px;">${correo}</div>
-      <div class="agent-hint" id="recup-nota">Guardamos tu clave bajo llave para poder devolvértela si te la olvidás.</div>`;
+      <div class="agent-hint" id="recup-nota">Guardamos tu clave protegida, sólo para devolvértela si te la olvidás.</div>`;
   }
 
   function recupPintar() {
@@ -6690,12 +6691,31 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     const si = root.querySelector('#recup-si').checked;
     root.querySelector('#recup-correo-fila').hidden = !si;
     root.querySelector('#recup-nota').textContent = si
-      ? 'Guardamos tu clave bajo llave para poder devolvértela si te la olvidás.'
-      : 'Sólo vos vas a tener la clave. Si la perdés, la copia no se puede recuperar.';
+      ? 'Guardamos tu clave protegida, sólo para devolvértela si te la olvidás.'
+      : 'Sólo vos vas a tener la clave. Si la perdés, no te la podemos devolver.';
   }
 
-  async function recupConsultar() {
-    try { recup = await apiRespaldo({ accion: 'recuperacion-estado' }); recupPintar(); } catch (e) { /* sin señal: se consulta al volver a abrir */ }
+  // Abre la pantalla y recién con la respuesta muestra qué hay que hacer: sin
+  // señal no se puede saber si es la primera vez o si ya hay datos guardados.
+  async function abrirRespaldo() {
+    cerrarPanelesConsulta();
+    menuOpen = false;
+    showRespaldo = true;
+    respaldoUltima = null; respaldoFalla = '';
+    recup = null; recupPedido = null; recupEditando = false;
+    render();
+    try {
+      const [l, r] = await Promise.all([
+        apiRespaldo({ accion: 'listar' }),
+        apiRespaldo({ accion: 'recuperacion-estado' }).catch(() => null),
+      ]);
+      const datos = (l.archivos || []).find(a => a.nombre === 'datos.json');
+      respaldoUltima = datos ? cuandoFue(datos.subido) : '';
+      recup = r;
+    } catch (e) {
+      respaldoFalla = e.status ? e.message : 'Fijate si tenés internet.';
+    }
+    if (showRespaldo) render();
   }
 
   /** El correo de la casilla al activar: '' si no quiere, null si falta escribirlo (ya avisó). */
@@ -6724,15 +6744,15 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       recupPintar();
       if (correo !== '=') {
         customAlert(recup.avisoEnviado === false
-          ? `Guardamos ${correo}, pero no pudimos mandarle un correo de prueba. Revisá que esté bien escrito en Copia de seguridad.`
-          : `Te mandamos un correo a ${correo}. Si no te llega, entrá a Copia de seguridad y corregilo.`, 'Correo guardado');
+          ? `Guardamos ${correo}, pero no pudimos mandarle un correo de prueba. Revisá que esté bien escrito en "Guardar mis datos".`
+          : `Te mandamos un correo a ${correo}. Si no te llega, tocá "Cambiar el correo" y corregilo.`, 'Correo guardado');
       }
     } catch (e) {
       // Rechazado (correo mal escrito, tope del día): insistir no lo arregla.
       if ([400, 403, 429].includes(e.status)) {
         localStorage.removeItem(RECUP_PENDIENTE_KEY);
         recupPintar();
-        if (correo !== '=') customAlert('No se guardó tu correo para recuperar la clave: ' + e.message, 'Copia de seguridad');
+        if (correo !== '=') customAlert('No se guardó tu correo para recuperar la clave: ' + e.message, 'Guardar mis datos');
       }
     } finally { recupMandando = false; }
   }
@@ -6742,7 +6762,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     const valor = id => (root.querySelector(id) ? root.querySelector(id).value.trim() : '');
     if (que === 'editar') { recupEditando = true; recupPintar(); return; }
     if (que === 'guardar' && !correoParece(valor('#recup-correo'))) { customAlert('Escribí tu correo completo. Por ejemplo: juan@hotmail.com', 'Falta el correo'); return; }
-    if (que === 'quitar' && !await customConfirm('Borramos tu clave de nuestro sistema. La copia sigue andando, pero si perdés la clave no se va a poder recuperar.', { titulo: '¿Dejar de guardar la clave?', okLabel: 'No guardarla', danger: true })) return;
+    if (que === 'quitar' && !await customConfirm('Borramos tu clave de nuestro sistema. Tus datos se siguen guardando, pero si perdés la clave no te la vamos a poder devolver.', { titulo: '¿Borramos tu clave?', okLabel: 'Borrarla', danger: true })) return;
     boton.disabled = true;
     try {
       if (que === 'guardar') {
@@ -6760,45 +6780,64 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         recupPintar();
         const campo = root.querySelector('#respaldo-clave');
         if (campo) campo.value = r.clave;
-        await customAlert(`${r.clave}\n\nAnotala en papel. Ya la pusimos en el casillero: tocá "Activar copia automática".`, 'Tu clave es');
+        await customAlert(`${r.clave}\n\nAnotala en papel. Ya la pusimos en el casillero: tocá "Traer mis datos".`, 'Tu clave es');
       }
     } catch (e) {
-      customAlert(e.status ? e.message : 'No hay conexión. Probá de nuevo.', 'Copia de seguridad');
+      customAlert(e.status ? e.message : 'No hay internet. Probá de nuevo.', 'Guardar mis datos');
     } finally { boton.disabled = false; }
   }
 
-  // Panel de copia de seguridad cifrada en la nube.
+  // Pantalla "Guardar mis datos". Muestra una cosa sola según el caso: ya se
+  // está guardando, el taller ya tiene datos en internet, o es la primera vez.
   function respaldoPanel(entrando) {
-    // Se ve lo que se escribe: con la clave mal tipeada, la copia no se abre más.
-    const campoClave = `<label style="display:block; margin-top:10px;">Clave de la copia (elegila vos y anotala en papel)
-        <input type="text" id="respaldo-clave" placeholder="Una frase que puedas recordar" autocomplete="off" autocapitalize="none" spellcheck="false">
+    // Se ve lo que se escribe: con la clave mal tipeada, los datos no se abren más.
+    const campoClave = (titulo, ejemplo) => `<label style="display:block; margin-top:14px;">${titulo}
+        <input type="text" id="respaldo-clave" placeholder="${ejemplo}" autocomplete="off" autocapitalize="none" spellcheck="false">
       </label>`;
+    const intro = (titulo, texto) => `<p style="margin:0;"><b>${titulo}</b></p><p class="scan-sub" style="margin:4px 0 0;">${texto}</p>`;
+    const activa = syncActiva();
+    let cuerpo;
+    if (activa) {
+      cuerpo = `<div id="sync-estado">${estadoSyncHtml()}</div>
+        <div class="form-actions" style="margin-top:10px;">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-ahora">Guardar ahora</button>
+        </div>
+        <div id="recup-caja">${recupHtml()}</div>`;
+    } else if (respaldoFalla) {
+      cuerpo = `${intro('No pudimos conectarnos', escapeHtml(respaldoFalla))}
+        <div class="form-actions"><button type="button" class="btn btn-primary" data-ir-respaldo>Probar de nuevo</button></div>`;
+    } else if (respaldoUltima === null) {
+      cuerpo = `<p class="scan-sub" style="margin:0;">Un momento, estamos buscando si ya tenés datos guardados…</p>`;
+    } else if (respaldoUltima) {
+      cuerpo = `${intro('Tu taller ya tiene datos guardados', `Poné tu clave para verlos en este equipo. Se guardaron por última vez ${respaldoUltima}.${clientes.length ? ' Lo que ya cargaste acá no se borra: se junta con lo demás.' : ''}`)}
+        ${campoClave('Tu clave', 'La que inventaste la primera vez')}
+        <div class="form-actions"><button type="button" class="btn btn-primary" id="btn-sync-on">Traer mis datos</button></div>
+        <div id="recup-caja">${recupHtml()}</div>`;
+    } else {
+      cuerpo = `${intro('Guardá tus datos en internet', 'Si perdés o se te rompe el celular, no perdés tus clientes.')}
+        ${campoClave('Inventá una clave y anotala en un papel', 'Por ejemplo, tres palabras')}
+        <div id="recup-caja">${recupHtml()}</div>
+        <div class="form-actions"><button type="button" class="btn btn-primary" id="btn-sync-on">Empezar a guardar</button></div>`;
+    }
+    const hayGuardado = activa ? !!(syncUltima || respaldoUltima) : !!respaldoUltima;
     return `<div class="panel ${entrando ? 'panel-entrando' : ''}" id="respaldo-panel">
       ${panelVolver()}
-      <h2 style="margin-top:0;">Copia de seguridad en la nube ${infoAyuda('ayuda-respaldo')}</h2>
-      ${ayudaBloque('ayuda-respaldo', 'La copia incluye los clientes, trámites, firmas, fotos de documentación, los presupuestos emitidos, la caja del mostrador y la configuración del taller (precios, PECs, numeración y logo). Antes de subirse se cifra EN TU EQUIPO con la clave que elijas: sin esa clave la copia no se puede leer. Anotala en un lugar seguro. Si dejás marcada la recuperación por correo, guardamos tu clave bajo llave para poder devolvértela si la perdés. Si la desmarcás, no la tenemos: si la perdés, la copia no se puede recuperar. Para pasar los datos a otro celular o a la computadora: entrá a Estelita con tu código, escribí acá la misma clave y tocá "Activar copia automática". Se guarda sola al abrir la app, después de cada cambio y cada 5 minutos. Si se modificó el mismo cliente en dos aparatos, queda la versión más reciente, y un cliente eliminado en uno se elimina también en el otro.')}
-      <div class="agent-hint" id="respaldo-ultima">${respaldoUltima === null ? 'Consultando si hay copias guardadas...' : (respaldoUltima ? 'Última copia guardada: ' + respaldoUltima : 'Todavía no hay ninguna copia en la nube.')}</div>
-      <div class="agent-hint" id="sync-estado">${escapeHtml(textoEstadoSync())}</div>
-      ${syncActiva()
-        ? `<div class="form-actions" style="margin-top:6px;">
-             <button type="button" class="btn btn-primary btn-sm" id="btn-sync-ahora">Sincronizar ahora</button>
-             <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-off">Desactivar</button>
-           </div>
-           <div id="recup-caja">${recupHtml()}</div>`
-        : `${campoClave}
-           <div id="recup-caja">${recupHtml()}</div>
-           <div class="form-actions">
-             <button type="button" class="btn btn-primary" id="btn-sync-on">Activar copia automática</button>
-           </div>`}
-      <details style="margin-top:18px;">
-        <summary style="cursor:pointer; font-size:13px; color:var(--text-muted);">Otras opciones</summary>
-        <div class="agent-hint">Para hacer una copia a mano, o para reemplazar lo de este equipo por lo que hay en la nube.</div>
-        ${syncActiva() ? campoClave : ''}
-        <div class="form-actions">
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo-subir">Guardar copia ahora</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo-bajar">Recuperar copia</button>
-        </div>
-      </details>
+      <h2 style="margin-top:0;">Guardar mis datos ${infoAyuda('ayuda-respaldo')}</h2>
+      ${ayudaBloque('ayuda-respaldo', '<b>Qué se guarda:</b> tus clientes, trámites, fotos, firmas, presupuestos, la caja y tus precios.<br><b>Cuándo:</b> solo, cada vez que cambiás algo.<br><b>En otro celular o computadora:</b> entrá con tu código y poné la misma clave. Vas a ver lo mismo en todos.<br><b>Ojo:</b> si borrás un cliente en un equipo, se borra en todos.')}
+      ${cuerpo}
+      ${activa ? `<div style="margin-top:14px;"><button type="button" class="btn-link-chico" id="btn-sync-off">Dejar de guardar en este equipo</button></div>` : ''}
+      ${hayGuardado ? `<details style="margin-top:18px;">
+        <summary style="cursor:pointer; font-size:13px; color:var(--text-muted);">Tengo un problema</summary>
+        <div class="agent-hint">Antes de tocar algo de acá, escribile al equipo de Estelita.</div>
+        <p style="margin:14px 0 0;"><b>Este equipo tiene datos mal</b></p>
+        <div class="agent-hint" style="margin-top:2px;">Borra lo que hay en este equipo y pone lo que está guardado en internet.${activa ? '' : ' Escribí tu clave arriba.'}</div>
+        <div class="form-actions"><button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo-bajar">Reemplazar lo de este equipo</button></div>
+        <label style="display:block; margin-top:16px;"><b>Perdí la clave y quiero poner otra</b>
+          <input type="text" id="respaldo-clave-nueva" placeholder="Clave nueva" autocomplete="off" autocapitalize="none" spellcheck="false">
+        </label>
+        <div class="agent-hint">Hacelo en el equipo que tenga todos tus clientes: lo guardado en internet se cambia por lo que hay ahí.</div>
+        <div class="form-actions"><button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo-subir">Guardar con la clave nueva</button></div>
+      </details>` : ''}
       <div id="respaldo-status"></div>
     </div>`;
   }
@@ -8611,7 +8650,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         <button type="button" class="btn btn-ghost btn-sm" id="btn-lp-reset"${nPropios ? '' : ' disabled'}>Volver todo a los precios de lista</button>
       </div>`;
     const secLicencia = `
-      <div class="agent-hint" style="margin-top:0;">Código de licencia de este equipo: <b>${escapeHtml(localStorage.getItem(LICENSE_KEY) || '(sin activar)')}</b> — es el que tenés que usar para activar Estelita en otro dispositivo y recuperar ahí tu copia de seguridad.</div>
+      <div class="agent-hint" style="margin-top:0;">Código de licencia de este equipo: <b>${escapeHtml(localStorage.getItem(LICENSE_KEY) || '(sin activar)')}</b> — es el que tenés que poner para entrar a Estelita en otro celular o computadora.</div>
       <div class="form-actions" style="margin-top:8px;">
         <button type="button" class="btn btn-ghost btn-sm" data-cerrar-sesion>Cerrar sesión</button>
       </div>`;
@@ -10234,6 +10273,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
   // consultando, '' = no hay copia, texto = fecha de la última copia.
   let showRespaldo = false;
   let respaldoUltima = null;
+  let respaldoFalla = ''; // por qué no se pudo consultar
   // Panel de turnos (agenda del taller).
   let showTurnos = false;
   let agendaSemana = false;
@@ -11041,15 +11081,30 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     syncTimer = setTimeout(() => sincronizar(motivo), 8000);
   }
 
-  function textoEstadoSync() {
-    if (!syncActiva()) return 'Copia automática: apagada. Activala en cada celular y computadora del taller, siempre con la misma clave.';
-    if (sincronizando) return 'Sincronizando...';
-    if (syncEstado) return syncEstado;
-    return syncUltima ? 'Copia automática activada. Última vez: ' + fmtFechaHora(syncUltima) : 'Copia automática activada.';
+  // "hoy a las 20:48" / "el 05/12/2026 a las 20:48"
+  function cuandoFue(iso) {
+    const d = new Date(iso || NaN);
+    if (isNaN(d)) return '';
+    const hora = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const dia = d.toDateString() === new Date().toDateString() ? 'hoy' : 'el ' + d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return `${dia} a las ${hora}`;
+  }
+
+  const nClientes = n => n === 1 ? '1 cliente' : n + ' clientes';
+
+  function estadoSyncHtml() {
+    const caja = (titulo, texto) => `<p style="margin:0;"><b>${titulo}</b></p><p class="scan-sub" style="margin:4px 0 0;">${texto}</p>`;
+    const ultima = syncUltima || localStorage.getItem(SYNC_ULTIMA_KEY);
+    const vez = ultima ? `Última vez: ${cuandoFue(ultima)}.` : '';
+    if (sincronizando) return caja('Guardando…', 'Podés seguir usando Estelita.');
+    if (syncEstado) return caja('⚠️ Atención', `${escapeHtml(syncEstado)} ${vez}`);
+    const dias = diasSinRespaldo();
+    if (!ultima || dias >= DIAS_ALERTA_RESPALDO) return caja('⚠️ Todavía no se guardó', `${vez} Tocá "Guardar ahora".`);
+    return caja('✅ Tus datos están guardados', `${vez} Se guarda solo, no tenés que hacer nada.`);
   }
   function actualizarEstadoSyncUI() {
     const el = root.querySelector('#sync-estado');
-    if (el) el.textContent = textoEstadoSync();
+    if (el) el.innerHTML = estadoSyncHtml();
   }
 
   // ---- Red de seguridad del respaldo ----
@@ -11096,10 +11151,9 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
   function textoRestoreIncompleto(r) {
     const n = (r && r.ids) ? r.ids.length : 0;
     return (n
-      ? `Quedaron ${n} ficha${n === 1 ? '' : 's'} sin su documentación: no se pudieron bajar de la nube.`
-      : 'La última recuperación de copia se cortó antes de terminar de bajar la documentación.')
-      + ' Las fotos siguen guardadas en la nube: conectate a una red estable y volvé a tocar "Recuperar copia" (o sincronizá) para completarlas.'
-      + ' Hasta que estén todas, Estelita no borra nada de la nube.';
+      ? `Faltan las fotos de ${n} cliente${n === 1 ? '' : 's'}.`
+      : 'Se cortó internet mientras traíamos las fotos.')
+      + ' No se perdieron: están guardadas en internet. Conectate a un buen wifi, entrá a "Guardar mis datos" y tocá "' + (syncActiva() ? 'Guardar ahora' : 'Traer mis datos') + '".';
   }
 
   // ---- Invitación a activar la copia ----
@@ -11136,21 +11190,20 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
     const pend = leerRestoreIncompleto();
     if (pend) {
       return `<div class="panel install-banner">
-        <h2 style="margin:0 0 4px; font-size:16px;">📷 Falta documentación de la última copia</h2>
+        <h2 style="margin:0 0 4px; font-size:16px;">📷 Faltan algunas fotos</h2>
         <p class="scan-sub" style="margin:0 0 8px;">${textoRestoreIncompleto(pend)}</p>
-        <div class="form-actions"><button type="button" class="btn btn-primary btn-sm" data-ir-respaldo>Ir a la copia de seguridad</button></div>
+        <div class="form-actions"><button type="button" class="btn btn-primary btn-sm" data-ir-respaldo>Ir a Guardar mis datos</button></div>
       </div>`;
     }
     const d = diasSinRespaldo();
     if (d !== null && d >= DIAS_ALERTA_RESPALDO) {
       return `<div class="panel" style="border:2px solid var(--danger); background:color-mix(in srgb, var(--danger) 8%, transparent);">
-        <h2 style="margin:0 0 4px; font-size:16px; color:var(--danger);">⚠️ Hace ${d} días que la copia no se guarda</h2>
+        <h2 style="margin:0 0 4px; font-size:16px; color:var(--danger);">⚠️ Hace ${d} días que tus datos no se guardan</h2>
         <p class="scan-sub" style="margin:0 0 8px;">
-          La última copia en la nube es del <b>${fmtFechaHora(syncUltima || localStorage.getItem(SYNC_ULTIMA_KEY))}</b>.
-          Todo lo que cargaste después <b>está solo en este dispositivo</b>: si lo perdés, se pierde.
-          Entrá a la copia de seguridad y fijate qué dice el estado.
+          La última vez fue <b>${cuandoFue(syncUltima || localStorage.getItem(SYNC_ULTIMA_KEY))}</b>.
+          Lo que cargaste después <b>está sólo en este equipo</b>: si se rompe o lo perdés, se pierde.
         </p>
-        <div class="form-actions"><button type="button" class="btn btn-primary btn-sm" id="btn-ir-respaldo" data-ir-respaldo>Ver la copia de seguridad</button></div>
+        <div class="form-actions"><button type="button" class="btn btn-primary btn-sm" id="btn-ir-respaldo" data-ir-respaldo>Ir a Guardar mis datos</button></div>
       </div>`;
     }
     // Nunca activó la copia y ya tiene trabajo cargado: invitación, sin susto.
@@ -11161,15 +11214,15 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       return `<div class="panel reminder-banner">
         <div class="reminder-header">
           <div style="min-width:0;">
-            <h2 style="margin:0; font-size:16px;">☁️ ${yaUsoLaCopia ? 'La copia no se está guardando sola' : 'Todavía no tenés copia de seguridad'}</h2>
+            <h2 style="margin:0; font-size:16px;">☁️ ${yaUsoLaCopia ? 'En este equipo no se está guardando' : 'Tus datos no están guardados'}</h2>
             <p class="scan-sub" style="margin:6px 0 0;">
               ${yaUsoLaCopia
-                ? `Ya tenés tu clave en este equipo, pero la copia automática está apagada: sólo se guarda cuando te acordás de entrar y tocar "Guardar copia ahora". Activala y se guarda sola después de cada cambio.`
-                : `Tus ${clientes.length} ficha${clientes.length === 1 ? '' : 's'}, las fotos y las firmas están <b>solo en este equipo</b>. Activar la copia lleva un minuto: elegís una clave y se guarda cifrada en la nube, así podés recuperar todo en un celular nuevo.`}
+                ? `Lo que cargás queda sólo acá: si este equipo se rompe, se pierde. Volvé a poner tu clave y se guarda solo.`
+                : `Tus ${clientes.length} cliente${clientes.length === 1 ? '' : 's'}, las fotos y las firmas están <b>sólo en este equipo</b>. Guardalos en internet y, si se rompe, no perdés nada. Lleva un minuto.`}
             </p>
           </div>
           <div style="display:flex; gap:6px; flex-shrink:0;">
-            <button type="button" class="btn btn-primary btn-sm" data-ir-respaldo>${yaUsoLaCopia ? 'Activarla' : 'Activar la copia'}</button>
+            <button type="button" class="btn btn-primary btn-sm" data-ir-respaldo>Guardar mis datos</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sincopia-luego">Más tarde</button>
           </div>
         </div>
@@ -11187,9 +11240,9 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       <p class="scan-sub" style="margin:0 0 8px;">
         El último intento de guardar ${escapeHtml(guardadoFallido.que)} (${fmtFechaHora(new Date(guardadoFallido.ts).toISOString())}) <b>falló</b>:
         el dispositivo puede estar sin espacio. <b>Lo que cargues ahora se puede perder.</b>
-        Guardá una copia en la nube y liberá espacio antes de seguir.
+        Entrá a "Guardar mis datos", tocá "Guardar ahora" y hacé lugar en el equipo antes de seguir.
       </p>
-      <div class="form-actions"><button type="button" class="btn btn-primary btn-sm" data-ir-respaldo>Ver la copia de seguridad</button></div>
+      <div class="form-actions"><button type="button" class="btn btn-primary btn-sm" data-ir-respaldo>Ir a Guardar mis datos</button></div>
     </div>`;
   }
 
@@ -11386,7 +11439,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       recupMandarPendiente();
       // La copia quedó guardada igual: se avisa por las fotos, sin alarmar.
       if (fotosQueFallaron) {
-        syncEstado = `La copia se guardó. ${fotosQueFallaron} foto${fotosQueFallaron === 1 ? '' : 's'} no pudo subir (suele ser por el tamaño); se reintenta sola en la próxima sincronización.`;
+        syncEstado = `Tus datos se guardaron, pero ${fotosQueFallaron === 1 ? 'una foto no pudo subir' : fotosQueFallaron + ' fotos no pudieron subir'}. Se vuelve a intentar solo.`;
       }
       // Redibujar solo si cambió algo y no hay un trámite a medias en pantalla.
       if (cambioLocal && !showForm && !editingId) render();
@@ -11397,13 +11450,13 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       // leía como un problema de señal y el taller seguía trabajando meses
       // creyendo que tenía respaldo. Ahora se distingue.
       if (e && e.message === 'CLAVE') {
-        syncEstado = 'La clave guardada en este equipo no abre la copia de la nube. Desactivá la sincronización y activala de nuevo con la clave correcta.';
+        syncEstado = 'No se está guardando: la clave de tu taller cambió. Tocá "Dejar de guardar en este equipo" y poné la clave nueva.';
       } else if (e && (e.status === 413 || /demasiado grande|too large|payload/i.test(e.message || ''))) {
-        syncEstado = 'ATENCIÓN: la copia ya no entra en el servidor y NO se está guardando. No es falta de señal. Avisanos para agrandar el límite.';
+        syncEstado = 'No se está guardando: tenés más datos de los que entran. Avisale al equipo de Estelita.';
       } else if (e && e.status >= 400) {
-        syncEstado = 'ATENCIÓN: la copia NO se pudo guardar. ' + (e.message || 'El servidor la rechazó') + '. No es falta de señal.';
+        syncEstado = 'No se pudo guardar, y no es por la señal. Avisale al equipo de Estelita. (' + (e.message || 'error ' + e.status) + ')';
       } else {
-        syncEstado = 'Sin conexión con la nube — se vuelve a intentar solo.';
+        syncEstado = 'No hay internet. Se guarda solo cuando vuelva la señal.';
       }
       actualizarEstadoSyncUI();
     } finally {
@@ -11921,7 +11974,7 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
                 <div class="menu-group-label">Datos</div>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-import">${menuIco('download')}Importar clientes (Excel / cuaderno)</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-export-csv">${menuIco('upload')}Exportar CSV</button>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo">${menuIco('cloud')}Copia de seguridad en la nube</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-respaldo">${menuIco('cloud')}Guardar mis datos</button>
                 <div class="menu-sep"></div>
                 <div class="menu-group-label">Ajustes</div>
                 <button type="button" class="btn btn-ghost btn-sm" data-cerrar-sesion>${menuIco('salir')}Cerrar sesión</button>
@@ -12942,22 +12995,7 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
     // El cartel de "hace N días que no se guarda" lleva directo a la copia.
     // Varios banners llevan al panel de la copia (hace N días que no se
     // guarda, falta documentación, todavía no la activó): un solo handler.
-    root.querySelectorAll('[data-ir-respaldo]').forEach(btnIrRespaldo => btnIrRespaldo.addEventListener('click', async () => {
-      cerrarPanelesConsulta();
-      menuOpen = false;
-      showRespaldo = true;
-      respaldoUltima = null;
-      recup = null;
-      render();
-      try {
-        const l = await apiRespaldo({ accion: 'listar' });
-        const d = (l.archivos || []).find(a => a.nombre === 'datos.json');
-        // fmtFechaHora igual que en el otro camino: d.subido es un ISO en UTC
-        // y se mostraba en crudo ("2026-10-03T23:14:02.123Z").
-        if (d) respaldoUltima = fmtFechaHora(d.subido);
-      } catch (e) { /* si no se puede listar, el panel lo muestra igual */ }
-      if (showRespaldo) render();
-    }));
+    root.querySelectorAll('[data-ir-respaldo], #btn-respaldo').forEach(b => b.addEventListener('click', abrirRespaldo));
 
     // "Más tarde" de la invitación a activar la copia: la posterga unos días
     // (no la mata: el respaldo es lo que protege el trabajo del taller).
@@ -12967,31 +13005,10 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
       render();
     });
 
-    const btnRespaldoMenu = root.querySelector('#btn-respaldo');
-    if (btnRespaldoMenu) btnRespaldoMenu.addEventListener('click', async () => {
-      cerrarPanelesConsulta();
-      menuOpen = false;
-      showRespaldo = true;
-      respaldoUltima = null;
-      recup = null;
-      render();
-      // Consultar en segundo plano si ya hay una copia guardada.
-      try {
-        const l = await apiRespaldo({ accion: 'listar' });
-        const datos = (l.archivos || []).find(a => a.nombre === 'datos.json');
-        respaldoUltima = datos ? fmtFechaHora(datos.subido) : '';
-      } catch (e) {
-        respaldoUltima = '';
-      }
-      const hint = root.querySelector('#respaldo-ultima');
-      if (hint) hint.textContent = respaldoUltima ? 'Última copia guardada: ' + respaldoUltima : 'Todavía no hay ninguna copia en la nube.';
-    });
-
     const recupCaja = root.querySelector('#recup-caja');
     if (recupCaja) {
       recupCaja.addEventListener('click', e => { const b = e.target.closest('[data-recup]'); if (b) recupTocar(b); });
       recupCaja.addEventListener('change', e => { if (e.target.id === 'recup-si') recupCasilla(); });
-      if (!recup) recupConsultar();
     }
 
     const btnCloseRespaldo = root.querySelector('#btn-close-respaldo');
@@ -13002,7 +13019,7 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
     if (btnSyncOn) btnSyncOn.addEventListener('click', async () => {
       const clave = (root.querySelector('#respaldo-clave').value || '');
       if (clave.trim().length < 4) {
-        await customAlert('Escribí arriba la clave de la copia (la misma en todos tus dispositivos) y volvé a tocar "Activar". Si es la primera vez, elegí una clave de al menos 4 caracteres y anotala.');
+        await customAlert(respaldoUltima ? 'Escribí tu clave. Es la misma que usás en tus otros equipos.' : 'Inventá una clave de 4 letras o más y anotala en un papel.', 'Falta la clave');
         return;
       }
       const correoRecup = await recupCorreoElegido();
@@ -13016,7 +13033,9 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
         if (bajada) {
           try { await descifrarRespaldo(bajada.contenido, clave); }
           catch (e) {
-            await customAlert('Esa clave no abre la copia que ya está en la nube. Usá la misma clave que pusiste en el otro dispositivo.');
+            await customAlert('Esa no es la clave de tu taller. Poné la misma que usás en tus otros equipos, o tocá "Olvidé mi clave".', 'La clave no es correcta');
+            // Otro equipo pudo haber empezado a guardar recién: mostrar lo que corresponde.
+            if (!respaldoUltima) abrirRespaldo();
             return;
           }
         }
@@ -13024,9 +13043,10 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
         localStorage.setItem(SYNC_ON_KEY, '1');
         if (correoRecup) localStorage.setItem(RECUP_PENDIENTE_KEY, correoRecup);
         render();
-        sincronizar('activacion');
+        await sincronizar('activacion');
+        if (bajada && !syncEstado) await customAlert(`Ya tenés todo en este equipo: ${nClientes(clientes.length)}. De ahora en más se guarda solo.`, 'Listo');
       } catch (e) {
-        await customAlert('No se pudo activar: ' + (e.message || e));
+        await customAlert(e.status ? e.message : 'Fijate si tenés internet y probá de nuevo.', 'No pudimos conectarnos');
       } finally {
         btnSyncOn.disabled = false;
       }
@@ -13034,10 +13054,10 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
 
     const btnSyncOff = root.querySelector('#btn-sync-off');
     if (btnSyncOff) btnSyncOff.addEventListener('click', async () => {
-      const ok = await customConfirm('La sincronización se desactiva solo en este equipo (los datos ya sincronizados quedan). ¿Desactivar?', { titulo: 'Sincronización', okLabel: 'Desactivar' });
+      const ok = await customConfirm('Lo que cargues en este equipo va a quedar sólo acá: si se rompe, se pierde. Lo que ya está guardado en internet no se borra.', { titulo: '¿Dejar de guardar?', okLabel: 'Dejar de guardar', danger: true });
       if (!ok) return;
       localStorage.removeItem(SYNC_ON_KEY);
-      render();
+      abrirRespaldo();
     });
 
     const btnSyncAhora = root.querySelector('#btn-sync-ahora');
@@ -13056,10 +13076,8 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
 
     const btnRespaldoSubir = root.querySelector('#btn-respaldo-subir');
     if (btnRespaldoSubir) btnRespaldoSubir.addEventListener('click', async () => {
-      const clave = (root.querySelector('#respaldo-clave').value || '');
-      if (clave.trim().length < 4) { await customAlert('Elegí una clave de al menos 4 caracteres y anotala en un lugar seguro: la vas a necesitar para abrir la copia.'); return; }
-      const correoRecup = await recupCorreoElegido();
-      if (correoRecup === null) return;
+      const clave = root.querySelector('#respaldo-clave-nueva').value.trim();
+      if (clave.length < 4) { await customAlert('Inventá una clave de 4 letras o más y anotala en un papel.', 'Falta la clave nueva'); return; }
 
       // FRENO: guardar una copia estando sin clientes pisa la copia buena de la
       // nube y borra las fotos. Pasa sobre todo al abrir Estelita por primera
@@ -13068,23 +13086,32 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
       // Con datos cargados no molesta nunca.
       if (!clientes.length) {
         const igual = await customConfirm(
-          'Este equipo no tiene ningún cliente cargado. Si guardás la copia ahora, vas a REEMPLAZAR la copia de la nube por una vacía y se van a borrar las fotos guardadas.\n\n' +
-          'Si lo que querés es traer tus datos a este equipo, cerrá esto y usá "Recuperar copia".',
-          { titulo: 'Ojo: no hay datos para guardar', okLabel: 'Guardar igual (borra la copia)', cancelLabel: 'Cancelar', danger: true }
+          'Este equipo no tiene ningún cliente. Si seguís, se borra todo lo que tu taller tiene guardado en internet, también las fotos.\n\nHacelo en el equipo que tenga tus clientes.',
+          { titulo: 'Este equipo está vacío', okLabel: 'Borrar todo igual', cancelLabel: 'Cancelar', danger: true }
         );
         if (!igual) return;
+      } else {
+        const seguro = await customConfirm(
+          `Lo guardado en internet se cambia por lo que hay en este equipo (${nClientes(clientes.length)}). En tus otros equipos vas a tener que poner la clave nueva.`,
+          { titulo: '¿Empezar con una clave nueva?', okLabel: 'Sí, cambiarla', danger: true }
+        );
+        if (!seguro) return;
       }
+      // Que no se cruce con un guardado automático hecho con la clave anterior.
+      while (sincronizando) await new Promise(r => setTimeout(r, 300));
+      sincronizando = true;
+      actualizarEstadoSyncUI();
 
       respaldoBotones(true);
       try {
-        respaldoStatus('', 'Cifrando y subiendo los datos del taller...');
+        respaldoStatus('', 'Guardando tus datos…');
         // v3: ver el comentario en sincronizar(). Incluye los presupuestos.
         const datos = { v: 3, guardadoEn: new Date().toISOString(), tallerNombre, tallerConfig, clientes, eliminados: leerTombstones(), caja, presupuestos };
         await apiRespaldo({ accion: 'subir', nombre: 'datos.json', contenido: await cifrarParaRespaldo(datos, clave) });
         const vigentes = ['datos.json'];
         const ids = Array.from(clientesConFotos);
         for (let i = 0; i < ids.length; i++) {
-          respaldoStatus('', `Cifrando y subiendo fotos (${i + 1} de ${ids.length})...`);
+          respaldoStatus('', `Guardando las fotos: ${i + 1} de ${ids.length}…`);
           const fotos = await fotosGuardadas(ids[i]);
           if (!fotos.foto1 && !fotos.foto2) continue;
           const nombre = `fotos-${ids[i]}.json`;
@@ -13096,7 +13123,6 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
         // limpieza por seguridad (borraría demasiado), lo peor que pasa es que
         // queden fotos viejas ocupando lugar — no vale la pena decirle al
         // taller que falló la copia cuando en realidad se guardó.
-        let avisoDepurar = '';
         let avisoRestore = '';
         const pendRestore = leerRestoreIncompleto();
         if (pendRestore) {
@@ -13104,57 +13130,61 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
           // así que `vigentes` no las incluye y el 'depurar' las borraría
           // justo a ellas (el freno del servidor no alcanza: sólo corta si se
           // iría más del 60 %). Mejor que sobren archivos viejos en la nube.
-          avisoRestore = ' No se limpiaron las copias viejas de la nube, a propósito: ' + textoRestoreIncompleto(pendRestore);
+          avisoRestore = ' ' + textoRestoreIncompleto(pendRestore);
         } else {
           try {
             await apiRespaldo({ accion: 'depurar', vigentes });
           } catch (eDep) {
             console.error('No se pudo depurar la nube', eDep);
-            avisoDepurar = ' (quedaron copias viejas sin borrar en la nube)';
           }
         }
         // Recordar la clave en este equipo: sirve para activar la
         // sincronización automática sin volver a escribirla.
         try {
           // Si estrenó otra clave, la guardada para recuperar tiene que ser ésa.
-          if (correoRecup) localStorage.setItem(RECUP_PENDIENTE_KEY, correoRecup);
-          else if (localStorage.getItem(SYNC_CLAVE_KEY) !== clave && !localStorage.getItem(RECUP_PENDIENTE_KEY)) localStorage.setItem(RECUP_PENDIENTE_KEY, '=');
+          if (localStorage.getItem(SYNC_CLAVE_KEY) !== clave && !localStorage.getItem(RECUP_PENDIENTE_KEY)) localStorage.setItem(RECUP_PENDIENTE_KEY, '=');
           localStorage.setItem(SYNC_CLAVE_KEY, clave);
+          localStorage.setItem(SYNC_ON_KEY, '1');
+          syncUltima = new Date().toISOString();
+          localStorage.setItem(SYNC_ULTIMA_KEY, syncUltima);
+          syncEstado = '';
         } catch (e3) { /* ok */ }
         recupMandarPendiente();
-        respaldoUltima = fmtFechaHora(new Date().toISOString());
-        const hint = root.querySelector('#respaldo-ultima');
-        if (hint) hint.textContent = 'Última copia guardada: ' + respaldoUltima;
-        respaldoStatus('ok', `Copia guardada: ${clientes.length} cliente(s), ${vigentes.length - 1} con fotos${avisoDepurar}. Guardá bien tu clave.${avisoRestore}`);
+        respaldoUltima = cuandoFue(new Date().toISOString());
+        sincronizando = false;
+        render();
+        await customAlert(`Guardamos todo con la clave nueva (${nClientes(clientes.length)}). Anotala en un papel.${avisoRestore}`, 'Listo');
       } catch (e) {
         console.error(e);
-        respaldoStatus('err', 'No se pudo guardar la copia: ' + (e.message || e));
+        respaldoStatus('err', 'No se pudo guardar: ' + (e.status ? e.message : 'fijate si tenés internet y probá de nuevo.'));
       } finally {
+        sincronizando = false;
+        actualizarEstadoSyncUI();
         respaldoBotones(false);
       }
     });
 
     const btnRespaldoBajar = root.querySelector('#btn-respaldo-bajar');
     if (btnRespaldoBajar) btnRespaldoBajar.addEventListener('click', async () => {
-      const clave = (root.querySelector('#respaldo-clave').value || '');
-      if (!clave.trim()) { await customAlert('Escribí la clave con la que guardaste la copia.'); return; }
+      const clave = syncActiva() ? localStorage.getItem(SYNC_CLAVE_KEY) : root.querySelector('#respaldo-clave').value;
+      if (!clave.trim()) { await customAlert('Escribí tu clave en el casillero de arriba.', 'Falta la clave'); return; }
       respaldoBotones(true);
       try {
-        respaldoStatus('', 'Buscando la copia en la nube...');
+        respaldoStatus('', 'Buscando tus datos…');
         const bajada = await apiRespaldo({ accion: 'bajar', nombre: 'datos.json' });
         let datos;
         try {
           datos = await descifrarRespaldo(bajada.contenido, clave);
         } catch (e2) {
-          respaldoStatus('err', 'Esa clave no corresponde a la copia guardada. Revisala y probá de nuevo.');
+          respaldoStatus('err', 'Esa no es la clave de tu taller. Revisala y probá de nuevo.');
           respaldoBotones(false);
           return;
         }
         respaldoBotones(false);
-        const ok = await customConfirm(`Se van a REEMPLAZAR todos los datos de este equipo por la copia del ${fmtFechaHora(bajada.subido)} (${(datos.clientes || []).length} cliente(s)). Esta acción no se puede deshacer.`, { titulo: 'Recuperar copia', danger: true, okLabel: 'Reemplazar' });
+        const ok = await customConfirm(`Se borra lo que hay en este equipo (${nClientes(clientes.length)}) y se pone lo que está guardado en internet (${nClientes((datos.clientes || []).length)}). No se puede deshacer.`, { titulo: '¿Reemplazar lo de este equipo?', danger: true, okLabel: 'Reemplazar' });
         if (!ok) return;
         respaldoBotones(true);
-        respaldoStatus('', 'Restaurando datos...');
+        respaldoStatus('', 'Trayendo tus datos…');
         // Desde acá los datos de este equipo quedan reemplazados. Si algo se
         // corta de acá en adelante (se cae la señal al listar o al bajar las
         // fotos), el equipo queda con las fichas y sin la documentación — y eso
@@ -13178,7 +13208,7 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
         clientesConFotos = new Set();
         const fotosQueFallaron = [];
         for (let i = 0; i < archivosFotos.length; i++) {
-          respaldoStatus('', `Recuperando fotos (${i + 1} de ${archivosFotos.length})...`);
+          respaldoStatus('', `Trayendo las fotos: ${i + 1} de ${archivosFotos.length}…`);
           const id = archivosFotos[i].nombre.slice('fotos-'.length, -'.json'.length);
           // Cada foto en su propio intento, igual que en sincronizar(): lo que
           // NO puede pasar es que una sola foto que rebota (muy pesada, se
@@ -13199,15 +13229,14 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
         try { localStorage.setItem(SYNC_CLAVE_KEY, clave); } catch (e4) { /* ok */ }
         tomarSnapshotClientes();
         render();
-        const conFotosOk = archivosFotos.length - fotosQueFallaron.length;
         if (fotosQueFallaron.length) {
-          await customAlert(`Se recuperaron ${clientes.length} cliente(s) y ${conFotosOk} con su documentación.\n\n${textoRestoreIncompleto({ ids: fotosQueFallaron })}`, 'Copia recuperada a medias');
+          await customAlert(`Trajimos ${nClientes(clientes.length)}.\n\n${textoRestoreIncompleto({ ids: fotosQueFallaron })}`, 'Faltan algunas fotos');
         } else {
-          await customAlert(`Listo: se recuperaron ${clientes.length} cliente(s) y ${conFotosOk} con fotos desde la copia de la nube.`, 'Copia recuperada');
+          await customAlert(`Trajimos ${nClientes(clientes.length)}, con sus fotos.`, 'Listo');
         }
       } catch (e) {
         console.error(e);
-        respaldoStatus('err', 'No se pudo recuperar la copia: ' + (e.message || e));
+        respaldoStatus('err', 'No se pudieron traer los datos: ' + (e.status ? e.message : 'fijate si tenés internet y probá de nuevo.'));
       } finally {
         respaldoBotones(false);
       }
