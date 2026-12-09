@@ -6655,7 +6655,7 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
         </label>
         <div class="agent-hint">Puede tardar un minuto. Si no lo ves, fijate en correo no deseado.</div>
         <div class="form-actions">
-          <button type="button" class="btn btn-primary btn-sm" data-recup="ver">Ver mi clave</button>
+          <button type="button" class="btn btn-primary btn-sm" data-recup="ver">Confirmar</button>
           <button type="button" class="btn btn-ghost btn-sm" data-recup="pedir">Mandar otro número</button>
         </div>`;
     }
@@ -6775,7 +6775,6 @@ Te escribimos de {taller}. Este mes te vuelve a tocar la renovación de la oblea
       ${syncActiva()
         ? `<div class="form-actions" style="margin-top:6px;">
              <button type="button" class="btn btn-primary btn-sm" id="btn-sync-ahora">Sincronizar ahora</button>
-             <button type="button" class="btn btn-ghost btn-sm" id="btn-ver-clave">Ver mi clave</button>
              <button type="button" class="btn btn-ghost btn-sm" id="btn-sync-off">Desactivar</button>
            </div>
            <div id="recup-caja">${recupHtml()}</div>`
@@ -12987,8 +12986,6 @@ El domicilio del titular puede venir junto con la localidad y la provincia; sepa
       recupCaja.addEventListener('change', e => { if (e.target.id === 'recup-si') recupCasilla(); });
       if (!recup) recupConsultar();
     }
-    const btnVerClave = root.querySelector('#btn-ver-clave');
-    if (btnVerClave) btnVerClave.addEventListener('click', () => customAlert(localStorage.getItem(SYNC_CLAVE_KEY), 'La clave de tu copia'));
 
     const btnCloseRespaldo = root.querySelector('#btn-close-respaldo');
     if (btnCloseRespaldo) btnCloseRespaldo.addEventListener('click', () => { showRespaldo = false; render(); });
